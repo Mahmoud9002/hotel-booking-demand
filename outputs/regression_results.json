@@ -1,0 +1,61 @@
+{
+  "baseline": {
+    "test": {
+      "MAE": 5.501727418291086,
+      "MSE": 147.5204861430113,
+      "RMSE": 12.14580117336898,
+      "R2": 0.8939822486829727
+    },
+    "train": {
+      "MAE": 2.13904677416776,
+      "MSE": 24.206673362848353,
+      "RMSE": 4.92002778069884,
+      "R2": 0.9826705062185356
+    },
+    "train_seconds": 1.4971039295196533,
+    "params": {
+      "bootstrap": true,
+      "categorical_features": null,
+      "ccp_alpha": 0.0,
+      "criterion": "squared_error",
+      "max_depth": null,
+      "max_features": 1.0,
+      "max_leaf_nodes": null,
+      "max_samples": null,
+      "min_impurity_decrease": 0.0,
+      "min_samples_leaf": 1,
+      "min_samples_split": 2,
+      "min_weight_fraction_leaf": 0.0,
+      "monotonic_cst": null,
+      "n_estimators": 100,
+      "n_jobs": -1,
+      "oob_score": false,
+      "random_state": 42,
+      "verbose": 0,
+      "warm_start": false
+    }
+  },
+  "tuned": {
+    "test": {
+      "MAE": 6.006315101626928,
+      "MSE": 146.79442942364489,
+      "RMSE": 12.115875099374575,
+      "R2": 0.894504039945518
+    },
+    "train": {
+      "MAE": 3.3957672911956736,
+      "MSE": 40.442531808273884,
+      "RMSE": 6.359444300272933,
+      "R2": 0.9710472978681242
+    },
+    "cv_rmse": 12.627933516711634,
+    "search_seconds": 21.981791496276855,
+    "best_params": {
+      "model__n_estimators": 100,
+      "model__min_samples_split": 2,
+      "model__min_samples_leaf": 1,
+      "model__max_features": 0.5,
+      "model__max_depth": 20
+    }
+  }
+}
