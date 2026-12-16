@@ -1,25 +1,23 @@
 import json
 import sys
-import time
 from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import GridSearchCV, KFold, cross_validate, train_test_split
+from sklearn.model_selection import GridSearchCV, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 
 SRC_DIR = Path(__file__).resolve().parents[1]
 PROJECT_DIR = SRC_DIR.parent
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+sys.path.insert(0, str(SRC_DIR))
 
 from PreProcessing import make_preprocessor
 
 
 SEED = 42
-EXCLUDED_FEATURES = [
+DROP_COLUMNS = [
     "ADR",
     "IsCanceled",
     "Hotel",
@@ -32,21 +30,31 @@ EXCLUDED_FEATURES = [
 ]
 
 
-def calculate_metrics(target, prediction):
-    mse = mean_squared_error(target, prediction)
+def get_metrics(actual, predicted):
+    mse = mean_squared_error(actual, predicted)
     return {
-        "MAE": float(mean_absolute_error(target, prediction)),
+        "MAE": float(mean_absolute_error(actual, predicted)),
         "MSE": float(mse),
         "RMSE": float(mse**0.5),
-        "R2": float(r2_score(target, prediction)),
+        "R2": float(r2_score(actual, predicted)),
     }
+
+
+def make_pipeline(numeric_columns, categorical_columns):
+    return Pipeline([
+        (
+            "preprocessor",
+            make_preprocessor(numeric_columns, categorical_columns),
+        ),
+        ("regressor", LinearRegression()),
+    ])
 
 
 def main():
     data = pd.read_csv(PROJECT_DIR / "data" / "H2.csv")
-    features = data.drop(columns=EXCLUDED_FEATURES, errors="ignore")
+    features = data.drop(columns=DROP_COLUMNS, errors="ignore")
     target = data["ADR"]
-    numerical_columns = features.select_dtypes(include="number").columns.tolist()
+    numeric_columns = features.select_dtypes(include="number").columns.tolist()
     categorical_columns = features.select_dtypes(exclude="number").columns.tolist()
     train_features, test_features, train_target, test_target = train_test_split(
         features,
@@ -54,74 +62,58 @@ def main():
         test_size=0.2,
         random_state=SEED,
     )
-    cv = KFold(n_splits=3, shuffle=True, random_state=SEED)
 
-    def build_pipeline():
-        return Pipeline([
-            ("preprocessor", make_preprocessor(numerical_columns, categorical_columns)),
-            ("regressor", LinearRegression()),
-        ])
-
-    baseline = build_pipeline()
-    baseline_start = time.perf_counter()
-    baseline_cv = cross_validate(
-        baseline,
-        train_features,
-        train_target,
-        cv=cv,
-        scoring={
-            "mae": "neg_mean_absolute_error",
-            "mse": "neg_mean_squared_error",
-            "rmse": "neg_root_mean_squared_error",
-            "r2": "r2",
-        },
-        n_jobs=1,
+    baseline = make_pipeline(numeric_columns, categorical_columns)
+    baseline_cv_rmse = float(
+        -cross_val_score(
+            baseline,
+            train_features,
+            train_target,
+            cv=3,
+            scoring="neg_root_mean_squared_error",
+            n_jobs=1,
+        ).mean()
     )
     baseline.fit(train_features, train_target)
-    baseline_test = calculate_metrics(
+    baseline_test = get_metrics(
         test_target,
         baseline.predict(test_features),
     )
 
     search = GridSearchCV(
-        build_pipeline(),
+        make_pipeline(numeric_columns, categorical_columns),
         {"regressor__fit_intercept": [True, False]},
         scoring="neg_root_mean_squared_error",
-        cv=cv,
-        n_jobs=1,
+        cv=3,
         refit=True,
+        n_jobs=1,
     )
-    tuned_start = time.perf_counter()
     search.fit(train_features, train_target)
     tuned = search.best_estimator_
-    tuned_test = calculate_metrics(
+    tuned_test = get_metrics(
         test_target,
         tuned.predict(test_features),
     )
 
     results = {
-        "excluded_features": EXCLUDED_FEATURES,
-        "seed": SEED,
         "baseline": {
-            "cv_rmse": float(-baseline_cv["test_rmse"].mean()),
+            "cv_rmse": baseline_cv_rmse,
             "test": baseline_test,
-            "seconds": time.perf_counter() - baseline_start,
         },
         "tuned": {
             "cv_rmse": float(-search.best_score_),
             "test": tuned_test,
-            "seconds": time.perf_counter() - tuned_start,
             "best_params": search.best_params_,
         },
     }
 
-    artifact_dir = PROJECT_DIR / "artifacts"
-    output_dir = PROJECT_DIR / "outputs"
-    artifact_dir.mkdir(exist_ok=True)
-    output_dir.mkdir(exist_ok=True)
-    joblib.dump(baseline, artifact_dir / "linear_regression_baseline.joblib")
-    joblib.dump(tuned, artifact_dir / "linear_regression_tuned.joblib")
-    (output_dir / "linear_regression_results.json").write_text(
+    artifacts = PROJECT_DIR / "artifacts"
+    outputs = PROJECT_DIR / "outputs"
+    artifacts.mkdir(exist_ok=True)
+    outputs.mkdir(exist_ok=True)
+    joblib.dump(baseline, artifacts / "linear_regression_baseline.joblib")
+    joblib.dump(tuned, artifacts / "linear_regression_tuned.joblib")
+    (outputs / "linear_regression_results.json").write_text(
         json.dumps(results, indent=2),
         encoding="utf-8",
     )
