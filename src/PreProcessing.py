@@ -14,7 +14,7 @@ def make_preprocessor(numerical_columns, categorical_columns):
 
     categorical_pipeline = Pipeline([
         ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+        ("encoder", OneHotEncoder(min_frequency=10, handle_unknown="ignore"))
     ])
 
     preprocessor = ColumnTransformer([

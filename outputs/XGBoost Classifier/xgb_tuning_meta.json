@@ -1,0 +1,17 @@
+{
+  "best_params": {
+    "n_estimators": 600,
+    "max_depth": 9,
+    "learning_rate": 0.08460158784447194,
+    "subsample": 0.943234491681789,
+    "colsample_bytree": 0.603325380127882,
+    "min_child_weight": 1,
+    "gamma": 0.035172895718982466,
+    "reg_alpha": 0.733802834145905,
+    "reg_lambda": 2.2049065002828265
+  },
+  "best_cv_roc_auc": 0.9497144084209213,
+  "n_trials": 40,
+  "untuned_cv_roc_auc_mean": 0.939721168432596,
+  "untuned_cv_roc_auc_std": 0.0018485706537020733
+}
