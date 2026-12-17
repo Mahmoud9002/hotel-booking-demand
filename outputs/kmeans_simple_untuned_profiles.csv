@@ -1,0 +1,5 @@
+Cluster,BookingCount,ADR,LeadTime,StaysInWeekNights,StaysInWeekendNights,Adults,TotalOfSpecialRequests,IsCanceled
+0,76443,105.82,106.33,2.18,0.81,1.85,0.56,0.41
+1,386,85.16,302.83,2.77,0.63,1.88,0.09,0.42
+2,2426,93.3,176.01,2.18,0.44,1.73,0.08,0.69
+3,75,67.0,443.0,2.0,0.0,2.0,0.08,0.73
