@@ -1,5 +1,6 @@
 
 import pandas as pd
+import joblib
 from sklearn.inspection import permutation_importance
 from pathlib import Path
 from scipy import sparse
@@ -27,8 +28,6 @@ from sklearn.metrics import (
 )
 
 from PreProcessing import make_preprocessor
-
-
 # ==========================================
 # 1. Load Dataset
 # ==========================================
@@ -37,13 +36,6 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_PATH = BASE_DIR / "data" / "H2.csv"
 
 df = pd.read_csv(DATA_PATH)
-
-print("Dataset shape:", df.shape)
-
-
-# ==========================================
-# 2. Data Preparation
-# ==========================================
 
 col_drop = [
     "IsCanceled",
@@ -68,15 +60,6 @@ categorical_columns = features.select_dtypes(
     exclude="number"
 ).columns.tolist()
 
-print("\nFeatures shape:", features.shape)
-print("Target shape:", target.shape)
-print("Numerical columns:", len(numerical_columns))
-print("Categorical columns:", len(categorical_columns))
-
-
-# ==========================================
-# 3. Train-Test Split
-# ==========================================
 
 X_train, X_test, y_train, y_test = train_test_split(
     features,
@@ -85,24 +68,12 @@ X_train, X_test, y_train, y_test = train_test_split(
     random_state=42,
     stratify=target
 )
-
-print("\nTraining shape:", X_train.shape)
-print("Testing shape:", X_test.shape)
-
-
-# ==========================================
-# 4. Handle Sparse Matrix for PCA
-# ==========================================
-
 def convert_to_dense(X):
+
     if sparse.issparse(X):
         return X.toarray()
+
     return X
-
-
-# ==========================================
-# 5. Create Decision Tree Pipeline
-# ==========================================
 
 def create_decision_tree_pipeline(use_pca=False):
 
@@ -117,6 +88,7 @@ def create_decision_tree_pipeline(use_pca=False):
     ]
 
     if use_pca:
+
         steps.extend([
             (
                 "to_dense",
@@ -141,9 +113,6 @@ def create_decision_tree_pipeline(use_pca=False):
     return Pipeline(steps)
 
 
-# ==========================================
-# 6. Create Both Models
-# ==========================================
 
 decision_tree = create_decision_tree_pipeline(
     use_pca=False
@@ -154,46 +123,34 @@ decision_tree_pca = create_decision_tree_pipeline(
 )
 
 
-# ==========================================
-# 7. Train Baseline Decision Tree
-# ==========================================
-
-print("\nTraining Decision Tree without PCA...")
-
 decision_tree.fit(X_train, y_train)
 
 print("Baseline training completed!")
 
-
-# ==========================================
-# 8. Train Decision Tree with PCA
-# ==========================================
-
-print("\nTraining Decision Tree with PCA...")
-
 decision_tree_pca.fit(X_train, y_train)
 
 print("PCA training completed!")
-
-
-# ==========================================
-# 9. Evaluation Function
-# ==========================================
 
 def evaluate_model(model, X_test, y_test, model_name):
 
     y_pred = model.predict(X_test)
     y_prob = model.predict_proba(X_test)[:, 1]
 
+    acc = accuracy_score(y_test, y_pred)
+    precision = precision_score(y_test, y_pred)
+    recall = recall_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred)
+    roc_auc = roc_auc_score(y_test, y_prob)
+
     print("\n" + "=" * 45)
     print(model_name)
     print("=" * 45)
 
-    print("Accuracy:", accuracy_score(y_test, y_pred))
-    print("Precision:", precision_score(y_test, y_pred))
-    print("Recall:", recall_score(y_test, y_pred))
-    print("F1 Score:", f1_score(y_test, y_pred))
-    print("ROC-AUC:", roc_auc_score(y_test, y_prob))
+    print("Accuracy:", acc)
+    print("Precision:", precision)
+    print("Recall:", recall)
+    print("F1 Score:", f1)
+    print("ROC-AUC:", roc_auc)
 
     print("\nConfusion Matrix:")
     print(confusion_matrix(y_test, y_pred))
@@ -201,12 +158,16 @@ def evaluate_model(model, X_test, y_test, model_name):
     print("\nClassification Report:")
     print(classification_report(y_test, y_pred))
 
+    return {
+        "Model": model_name,
+        "Accuracy": acc,
+        "Precision": precision,
+        "Recall": recall,
+        "F1": f1,
+        "ROC-AUC": roc_auc
+    }
 
-# ==========================================
-# 10. Evaluate Baseline Decision Tree
-# ==========================================
-
-evaluate_model(
+baseline_metrics = evaluate_model(
     decision_tree,
     X_test,
     y_test,
@@ -214,11 +175,7 @@ evaluate_model(
 )
 
 
-# ==========================================
-# 11. Evaluate Decision Tree with PCA
-# ==========================================
-
-evaluate_model(
+pca_metrics = evaluate_model(
     decision_tree_pca,
     X_test,
     y_test,
@@ -226,11 +183,8 @@ evaluate_model(
 )
 
 
-# ==========================================
-# 12. Baseline Overfitting Analysis
-# ==========================================
 
-print("\n========== Baseline Overfitting Analysis ==========")
+print("\n overfit check")
 
 train_accuracy = decision_tree.score(X_train, y_train)
 test_accuracy = decision_tree.score(X_test, y_test)
@@ -239,14 +193,6 @@ tree = decision_tree.named_steps["classifier"]
 
 print("Training Accuracy:", train_accuracy)
 print("Testing Accuracy:", test_accuracy)
-print("Tree Depth:", tree.get_depth())
-print("Number of Leaves:", tree.get_n_leaves())
-
-
-# ==========================================
-# 13. Hyperparameter Search Space
-# ==========================================
-
 param_distributions = {
     "classifier__criterion": [
         "gini",
@@ -269,11 +215,6 @@ param_distributions = {
     ]
 }
 
-
-# ==========================================
-# 14. RandomizedSearchCV
-# ==========================================
-
 random_search = RandomizedSearchCV(
     estimator=decision_tree,
     param_distributions=param_distributions,
@@ -286,25 +227,19 @@ random_search = RandomizedSearchCV(
 )
 
 print("\nStarting Hyperparameter Tuning...")
-
 random_search.fit(X_train, y_train)
-
 print("\nHyperparameter Tuning completed!")
-
 print("\nBest Parameters:")
 print(random_search.best_params_)
-
 print("\nBest Cross-Validation F1 Score:")
 print(random_search.best_score_)
-
-
 # ==========================================
 # 15. Evaluate Tuned Decision Tree
 # ==========================================
 
 best_tree = random_search.best_estimator_
 
-evaluate_model(
+tuned_metrics = evaluate_model(
     best_tree,
     X_test,
     y_test,
@@ -316,16 +251,12 @@ evaluate_model(
 # 16. Tuned Model Overfitting Analysis
 # ==========================================
 
-print("\n========== Tuned Model Overfitting Analysis ==========")
+print("\n Tuned Model Overfit check ==========")
 
 print("Training Accuracy:", best_tree.score(X_train, y_train))
 print("Testing Accuracy:", best_tree.score(X_test, y_test))
 
 tuned_tree = best_tree.named_steps["classifier"]
-
-print("Tree Depth:", tuned_tree.get_depth())
-print("Number of Leaves:", tuned_tree.get_n_leaves())
-
 
 # ==========================================
 # 17. Baseline Cross Validation
@@ -345,7 +276,6 @@ baseline_cv_scores = cross_val_score(
 print("\nBaseline Cross Validation F1:")
 print("Scores:", baseline_cv_scores)
 print("Mean:", baseline_cv_scores.mean())
-print("Standard Deviation:", baseline_cv_scores.std())
 
 
 # ==========================================
@@ -358,56 +288,47 @@ print("Baseline CV F1:", baseline_cv_scores.mean())
 
 print("Tuned CV F1:", random_search.best_score_)
 
-print(
-    "CV F1 Improvement:",
-    random_search.best_score_ - baseline_cv_scores.mean()
+print("CV F1 Improvement:",
+      random_search.best_score_ - baseline_cv_scores.mean()
 )
 
-# ==========================================
-# Feature Importance Analysis
-# ==========================================
 
-best_tree_model = best_tree.named_steps["classifier"]
+ARTIFACTS_DIR = BASE_DIR / "artifacts"
 
-feature_names = best_tree.named_steps["preprocessor"].get_feature_names_out()
-
-importance_df = pd.DataFrame({
-    "Feature": feature_names,
-    "Importance": best_tree_model.feature_importances_
-})
-
-importance_df = importance_df.sort_values(
-    by="Importance",
-    ascending=False
+ARTIFACTS_DIR.mkdir(
+    parents=True,
+    exist_ok=True
 )
 
-print("\n========== Top 15 Important Features ==========")
-print(importance_df.head(15).to_string(index=False))
+joblib.dump(
+    decision_tree,
+    ARTIFACTS_DIR / "decision_tree_baseline.joblib"
+)
 
+joblib.dump(
+    decision_tree_pca,
+    ARTIFACTS_DIR / "decision_tree_pca.joblib"
+)
 
-
-perm_result = permutation_importance(
+joblib.dump(
     best_tree,
-    X_test,
-    y_test,
-    n_repeats=5,
-    random_state=42,
-    scoring="f1",
-    n_jobs=-1
+    ARTIFACTS_DIR / "decision_tree_tuned.joblib"
 )
 
-permutation_df = pd.DataFrame({
-    "Feature": X_test.columns,
-    "Importance": perm_result.importances_mean
-})
+OUTPUTS_DIR = BASE_DIR / "outputs"
 
-permutation_df = permutation_df.sort_values(
-    by="Importance",
-    ascending=False
+OUTPUTS_DIR.mkdir(
+    parents=True,
+    exist_ok=True
 )
 
-print("\n========== Permutation Importance ==========")
-print(permutation_df.head(15).to_string(index=False))
-
-
-
+metrics_df = pd.DataFrame([
+    baseline_metrics,
+    pca_metrics,
+    tuned_metrics
+])
+metrics_df.to_csv(
+    OUTPUTS_DIR / "decision_tree_metrics.csv",
+    index=False
+)
+print(metrics_df)
