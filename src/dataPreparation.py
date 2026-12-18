@@ -1,7 +1,23 @@
 import pandas as pd
 import matplotlib.pyplot as plt
 
-df = pd.read_csv("../data/H2.csv")
+df = pd.read_csv("./data/H2.csv")
+
+
+print(df.isnull().sum())
+"""
+df.describe().T[['min', 'max', 'mean', 'std']]
+card_table = pd.DataFrame({
+    "Column": df.columns,
+    "Dtype": df.dtypes.values.astype(str),
+    "Unique_Values": df.nunique().values,
+    "Missing_Values": df.isna().sum().values,
+    "Missing_%": (df.isna().mean() * 100).round(2).values,
+})
+
+# Show only categorical columns, sorted by highest cardinality
+cat_table = card_table[card_table["Dtype"] == "object"].sort_values("Unique_Values", ascending=False)
+print(cat_table.to_string(index=False))
 print(df.columns.tolist())
 
 print(df.shape)
@@ -12,12 +28,12 @@ df.info()
 
 print(df.describe())
 
-print(df.isnull().sum())
+
 
 print(df.duplicated().sum())
 numeric_columns = df.select_dtypes(include='number').columns
 
-categorical_columns = df.select_dtypes(include=["str", "category"]).columns
+categorical_columns = df.select_dtypes(include="category").columns
 print("category columns: ", categorical_columns)
 print("numerical columns: ", numeric_columns)
 
@@ -36,5 +52,5 @@ for column in numeric_columns:
     print("Lower bound:", lower_bound)
     print("Upper bound:", upper_bound)
     print("Number of potential outliers:", len(outliers))
-
+"""
 
