@@ -1,0 +1,11 @@
+{
+  "Model": "GMM (Tuned + PCA)",
+  "n_components": 8,
+  "covariance_type": "tied",
+  "PCA_Variance_Explained": 0.3961,
+  "Silhouette": 0.3177,
+  "Davies_Bouldin": 0.9387,
+  "Calinski_Harabasz": 18266.21,
+  "BIC": 2131946.71,
+  "AIC": 2130628.76
+}
