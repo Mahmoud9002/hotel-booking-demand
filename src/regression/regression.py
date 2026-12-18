@@ -1,16 +1,18 @@
 import json
+import sys
 import time
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RandomizedSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OrdinalEncoder
+
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from PreProcessing import make_preprocessor
 
 SEED = 42
 DATA_PATH = "data/H2.csv"
@@ -57,16 +59,7 @@ def load_data(path):
 
 
 def build_pipeline(model):
-    preprocessor = ColumnTransformer(
-        [
-            ("num", "passthrough", NUMERIC),
-            (
-                "cat",
-                OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
-                CATEGORICAL,
-            ),
-        ]
-    )
+    preprocessor = make_preprocessor(NUMERIC, CATEGORICAL)
     return Pipeline([("prep", preprocessor), ("model", model)])
 
 
