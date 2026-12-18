@@ -1,6 +1,8 @@
+import json
 import sys
 from pathlib import Path
 
+import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -37,8 +39,13 @@ X = preprocessor.fit_transform(features)
 if hasattr(X, "toarray"):
     X = X.toarray()
 
-X_scaled = StandardScaler().fit_transform(X)
-X_pca = PCA(n_components=10, random_state=42).fit_transform(X_scaled)
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+pca = PCA(n_components=10, random_state=42)
+X_pca = pca.fit_transform(X_scaled)
+pca_variance = float(pca.explained_variance_ratio_.sum())
+print(f"PCA Variance Explained (10 components): {pca_variance:.4f}")
 
 rng = np.random.default_rng(42)
 sample_idx = rng.choice(len(X_pca), size=10000, replace=False)
@@ -74,17 +81,20 @@ best_gmm = GaussianMixture(
 )
 labels = best_gmm.fit_predict(X_pca)
 
-silhouette = silhouette_score(X_pca, labels, sample_size=10000, random_state=42)
-davies_bouldin = davies_bouldin_score(X_pca, labels)
-calinski_harabasz = calinski_harabasz_score(X_pca, labels)
-bic = best_gmm.bic(X_pca)
+metrics = {
+    "Model": "GMM (Tuned + PCA)",
+    "n_components": best_k,
+    "covariance_type": best_cov,
+    "PCA_Variance_Explained": round(pca_variance, 4),
+    "Silhouette": round(float(silhouette_score(X_pca, labels, sample_size=10000, random_state=42)), 4),
+    "Davies_Bouldin": round(float(davies_bouldin_score(X_pca, labels)), 4),
+    "Calinski_Harabasz": round(float(calinski_harabasz_score(X_pca, labels)), 2),
+    "BIC": round(float(best_gmm.bic(X_pca)), 2),
+    "AIC": round(float(best_gmm.aic(X_pca)), 2),
+}
 
-print(f"Best n_components:    {best_k}")
-print(f"Best covariance_type: {best_cov}")
-print(f"Silhouette Score:     {silhouette:.4f}")
-print(f"Davies-Bouldin:       {davies_bouldin:.4f}")
-print(f"Calinski-Harabasz:    {calinski_harabasz:.2f}")
-print(f"BIC:                  {bic:.2f}")
+for key, val in metrics.items():
+    print(f"{key}: {val}")
 
 df["Cluster"] = labels
 profile_cols = [
@@ -94,8 +104,26 @@ profile_cols = [
 profiles = df.groupby("Cluster")[profile_cols].mean().round(2)
 profiles.insert(0, "BookingCount", df["Cluster"].value_counts().sort_index())
 
-output_dir = PROJECT_DIR / "outputs"
+artifact_dir = PROJECT_DIR / "artifacts"
+artifact_dir.mkdir(parents=True, exist_ok=True)
+joblib.dump(
+    {
+        "preprocessor": preprocessor,
+        "scaler": scaler,
+        "pca": pca,
+        "model": best_gmm,
+        "n_components": best_k,
+        "covariance_type": best_cov,
+        "metrics": metrics,
+    },
+    artifact_dir / "gmm_tuned_pipeline.joblib",
+)
+
+output_dir = PROJECT_DIR / "outputs" / "clustering"
 output_dir.mkdir(parents=True, exist_ok=True)
+(output_dir / "gmm_tuned_metrics.json").write_text(
+    json.dumps(metrics, indent=2), encoding="utf-8"
+)
 results_df.to_csv(output_dir / "gmm_tuned_search_results.csv", index=False)
 profiles.to_csv(output_dir / "gmm_tuned_profiles.csv")
 
