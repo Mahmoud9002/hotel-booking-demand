@@ -1,5 +1,18 @@
 # CSE382 — Hotel Booking Demand Prediction
 
+## Run the booking GUI
+
+From the repository root in a Python 3.12 virtual environment, run the following.
+
+```bash
+python -m pip install -r requirements-gui.txt
+python -m src.gui prepare
+python -m src.gui check
+python -m src.gui
+```
+
+Open [City Hotel](http://127.0.0.1:5082/) to change a booking, see live rate and cancellation estimates, and inspect the dataset, tuning results and cluster profiles. Preparation only builds missing pipelines. See the [GUI guide](GUI.md) for the local demo.
+
 ## 1. Project Overview
 
 This project develops an end-to-end machine learning system using the City Hotel (H2) booking dataset. The project explores hotel booking data and applies machine learning to regression, classification, and clustering tasks.

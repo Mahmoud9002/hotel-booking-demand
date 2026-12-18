@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Segments{% endblock %}
+{% block body %}
+<div class="heading"><div><h1>Booking segments</h1><p>Ward linkage grouped 6,000 sampled bookings into seven clusters using ten PCA components.</p></div></div>
+<section class="paper block"><h2>Who books a stay?</h2><p>Open a group to inspect its profile. Names describe common patterns in the original seven-group cut.</p>
+{% for p in profiles %}
+<details class="profile" {{'open' if loop.first}}><summary><span>{{p.group}} &nbsp; {{names[p.group]}}</span><i><b style="width:{{100*p.share}}%"></b></i><span>{{'{:,}'.format(p.count)}} · {{'%.1f'|format(p.share*100)}}%</span></summary>
+<p>Median booking lead of {{'%g'|format(p.lead_median)}} days, {{'%g'|format(p.nights_median)}} night{{'s' if p.nights_median!=1}} and {{'%g'|format(p.adults_median)}} adult{{'s' if p.adults_median!=1}}.</p>
+<div class="facts">{% for label,x in [(p.MarketSegment,p.MarketSegment_share),(p.DepositType,p.DepositType_share),('Meal ' ~ p.Meal,p.Meal_share),('Room ' ~ p.ReservedRoomType,p.ReservedRoomType_share),('Children or babies',p.with_children_or_babies)] %}<span>{{label}} <b>{{'%.1f'|format(x*100)}}%</b></span>{% endfor %}</div>
+</details>{% endfor %}</section>
+<section class="paper block"><h2>Dendrogram and PCA</h2>
+<p>The dashed lines show where the tree splits into two or seven groups. Select the image to enlarge it.</p>
+<a href="/figure/tree" target="_blank" rel="noopener"><img src="/figure/tree" alt="Ward cuts at two and seven groups and the first two principal components"></a>
+<details><summary>Optional reassignment experiment</summary>
+<p>One pass to the nearest original mean moved {{refined[1].changed}} bookings. The main Ward groups above stay unchanged.</p>
+<div class="scroll"><table><thead><tr><th>Seven groups</th><th>Validation silhouette</th><th>Stability ARI</th><th>Davies–Bouldin</th></tr></thead><tbody>
+{% for r in refined %}<tr><td>{{r.model}}</td>{% for x in [r.validation,r.subsample_ari,r.dbi] %}<td>{{'%.5f'|format(x)}}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div></details>
+<details><summary>Original validation and stability plots</summary><img loading="lazy" src="/figure/stability" alt="Validation scores and stability of both Ward cuts"></details>
+</section>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Dataset{% endblock %}
+{% block body %}
+<div class="heading"><div><h1>Hotel demand</h1><p>City Hotel bookings by scheduled arrival, July 2015 to August 2017.</p></div>
+<form action="/data"><label class="sample">Market segment<select name="segment" id="segment"><option value="">All segments</option>{% for m in markets %}<option {{'selected' if m==segment}}>{{m}}</option>{% endfor %}</select></label></form></div>
+<div class="stats">
+{% for name,val in [('Bookings','{:,}'.format(data|length)),('Canceled','{:.1%}'.format(data.IsCanceled.mean())),('Mean daily rate','€{:.2f}'.format(data.ADR.mean())),('Mean stay','{:.1f} nights'.format(data.nights.mean()))] %}<div>{{name}}<strong>{{val}}</strong></div>{% endfor %}
+</div>
+<section class="paper block">
+<div class="line"><h2>Arrivals by month</h2><span class="legend">Kept <i></i> Canceled</span></div>
+<p class="note" id="inspect">Select a bar for exact counts. The busiest month has {{'{:,}'.format(monthly['size'].max())}} bookings.</p>
+<div class="chart">
+{% for month,m in monthly.iterrows() %}
+{% set detail = month ~ '  ·  ' ~ m['size'] ~ ' bookings, ' ~ m['sum'] ~ ' canceled' %}
+<button class="barcol" aria-label="{{detail}}" title="{{detail}}" style="height:{{100*m['size']/monthly['size'].max()}}%"><span style="height:{{100*m['sum']/m['size']}}%"></span></button>
+{% endfor %}
+</div>
+<div class="scale"><span>{{monthly.index[0]}}</span><span>{{monthly.index[-1]}}</span></div>
+</section>
+<div class="split">
+<section class="paper block"><h2>{{'Meal plans' if segment else 'Market segments'}}</h2>
+{% for name,n in top.items() %}<div class="distribution"><span>{{name}}</span><span><i style="width:{{100*n/top.max()}}%"></i></span>{{'{:,}'.format(n)}}</div>{% endfor %}
+</section>
+<section class="paper block"><h2>Explore a booking</h2><p>Choose a zero-based H2 row to load its inputs into the forecast. Saved outcomes stay outside the models.</p>
+<form action="/"><label>H2 source row<input type="number" name="row" min="0" max="{{count-1}}" required value="{{data.index[0]}}"></label><button class="primary">Open booking</button></form>
+<p class="note">Dataset summaries use all recorded rows in the selected segment.</p></section>
+</div>
+{% endblock %}

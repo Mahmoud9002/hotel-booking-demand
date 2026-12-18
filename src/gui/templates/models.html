@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Models{% endblock %}
+{% macro table(headers,rows) %}
+<div class="scroll"><table><thead><tr>{% for h in headers %}<th>{{h}}</th>{% endfor %}</tr></thead><tbody>
+{% for row in rows %}<tr>{% for cell in row %}<td>{{'{:.4f}'.format(cell) if cell is float else cell}}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+{% endmacro %}
+{% macro params(settings) %}
+<dl>{% for k,v in settings.items() %}<dt>{{k.replace('model__','')}}</dt><dd>{{v}}</dd>{% endfor %}</dl>
+{% endmacro %}
+{% block body %}
+<div class="heading"><div><h1>Model comparison</h1><p>Team evaluation reports and tuning results. Compare variants within each task.</p></div></div>
+<section class="paper block">
+<h2>Nightly rate · Random Forest</h2>
+<p>The forecast uses the current team pipeline with the published settings. The scores below come from the earlier training run, before the team changed preprocessing and inputs.</p>
+{{table(['Test results','MAE','MSE','RMSE','R²'],[['Baseline',rf.baseline.test.MAE,rf.baseline.test.MSE,rf.baseline.test.RMSE,rf.baseline.test.R2],['Tuned',rf.tuned.test.MAE,rf.tuned.test.MSE,rf.tuned.test.RMSE,rf.tuned.test.R2]])}}
+<details><summary>RandomizedSearchCV · 3 folds</summary>
+<p>Best cross-validation RMSE {{'%.4f'|format(rf.tuned.cv_rmse)}}. The updated training script uses all H2 bookings.</p>{{params(rf.tuned.best_params)}}</details>
+<details><summary>Linear regression and decision tree results</summary>
+{{table(['Reported test results','MAE','RMSE','R²'],[
+['Linear · baseline',linear.baseline.test.MAE,linear.baseline.test.RMSE,linear.baseline.test.R2],
+['Linear · tuned',linear.tuned.test.MAE,linear.tuned.test.RMSE,linear.tuned.test.R2],
+['Tree · baseline',tree.baseline.MAE,tree.baseline.RMSE,tree.baseline.R2],
+['Tree · tuned',tree.tuned.MAE,tree.tuned.RMSE,tree.tuned.R2]])}}</details>
+</section>
+<section class="paper block">
+<h2>Cancellation · XGBoost</h2>
+<p>The forecast uses the tuned classifier with a 50% cutoff. Higher ROC-AUC was the selection criterion.</p>
+{{table(['Test results','Accuracy','Precision','Recall','F1','ROC-AUC','Avg. precision'],[['Baseline',xgb.untuned.accuracy,xgb.untuned.precision,xgb.untuned.recall,xgb.untuned.f1,xgb.untuned.roc_auc,xgb.untuned.pr_auc],['Tuned',xgb.tuned.accuracy,xgb.tuned.precision,xgb.tuned.recall,xgb.tuned.f1,xgb.tuned.roc_auc,xgb.tuned.pr_auc]])}}
+<details><summary>Optuna · {{xmeta.n_trials}} trials, 5 folds</summary><p>Cross-validation ROC-AUC improved from {{'%.4f'|format(xmeta.untuned_cv_roc_auc_mean)}} to {{'%.4f'|format(xmeta.best_cv_roc_auc)}}.</p>{{params(xmeta.best_params)}}</details>
+<details><summary>Confusion matrix and ROC curve</summary><div class="split"><img loading="lazy" src="/figure/matrix" alt="Tuned XGBoost test confusion matrix"><img loading="lazy" src="/figure/roc" alt="Tuned XGBoost test ROC curve"></div></details>
+</section>
+<section class="paper block">
+<h2>Booking segments · Agglomerative</h2><p>Ward linkage with seven groups was selected on inner folds. Ward 2 scored higher on the original outer validation silhouette.</p>
+{% set a,b=agg %}{{table(['Outer results','Groups','Silhouette','Davies–Bouldin','Stability ARI'],[[a.model,a.k,a.validation_sil,a.validation_dbi,a.subsample_ari],[b.model,b.k,b.validation_sil,b.validation_dbi,b.subsample_ari]])}}
+<details><summary>GridSearchCV · {{grid|length}} settings, 5 folds</summary>
+<p>Highest mean silhouette among settings passing all five size checks. Every group must hold 1–90% of the training and validation rows.</p>
+<div class="scroll"><table><thead><tr><th>Linkage</th><th>Groups</th><th>Eligible folds</th><th>Mean silhouette</th></tr></thead>
+<tbody>{% for g in grid %}<tr><td>{{g.linkage.title()}} {{'· Selected' if g.selected}}</td><td>{{g.n_clusters}}</td><td>{{g.balanced_folds}} / 5</td><td>{{'%.5f'|format(g.mean_silhouette) if g.occupied_folds==5 else 'Missing group'}}</td></tr>{% endfor %}</tbody></table></div></details>
+<details><summary>Gaussian mixture comparison</summary>
+<p>The GMM scores use a different sampling and evaluation protocol from Ward.</p>
+{% set g,h=mixtures %}{{table(['GMM','Components','Silhouette','Davies–Bouldin'],[
+['Baseline',g.n_components,g.Silhouette,g.Davies_Bouldin],['Tuned',h.n_components,h.Silhouette,h.Davies_Bouldin]])}}</details>
+<a class="link more" href="/segments">Explore the seven segments</a></section>
+{% endblock %}
