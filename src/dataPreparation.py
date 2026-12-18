@@ -3,10 +3,15 @@ import matplotlib.pyplot as plt
 
 df = pd.read_csv("./data/H2.csv")
 
+print(df.shape)
 
-print(df.isnull().sum())
-"""
+print(df.head())
+
+df.info()
 df.describe().T[['min', 'max', 'mean', 'std']]
+print(df.describe(df.head()))
+"""
+
 card_table = pd.DataFrame({
     "Column": df.columns,
     "Dtype": df.dtypes.values.astype(str),
@@ -20,15 +25,11 @@ cat_table = card_table[card_table["Dtype"] == "object"].sort_values("Unique_Valu
 print(cat_table.to_string(index=False))
 print(df.columns.tolist())
 
-print(df.shape)
-
-print(df.head())
-
-df.info()
-
-print(df.describe())
 
 
+
+
+print(df.isnull().sum())
 
 print(df.duplicated().sum())
 numeric_columns = df.select_dtypes(include='number').columns

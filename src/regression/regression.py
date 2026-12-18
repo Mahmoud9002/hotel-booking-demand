@@ -1,21 +1,28 @@
 import json
 import time
 from pathlib import Path
-
+import sys
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RandomizedSearchCV, train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OrdinalEncoder
+from sklearn.model_selection import cross_val_score
+
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+DATA_PATH = BASE_DIR / "data" / "H2.csv"
+
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from src.PreProcessing import make_preprocessor
 
 SEED = 42
-DATA_PATH = "data/H2.csv"
-ARTIFACT_DIR = Path("artifacts")
-OUTPUT_DIR = Path("outputs")
+ARTIFACT_DIR = BASE_DIR / "artifacts" / "regression"
+OUTPUT_DIR = BASE_DIR / "outputs" / "regression"
 
 NUMERIC = [
     "LeadTime",
@@ -30,7 +37,6 @@ NUMERIC = [
     "IsRepeatedGuest",
     "PreviousCancellations",
     "PreviousBookingsNotCanceled",
-    "DaysInWaitingList",
 ]
 CATEGORICAL = [
     "ArrivalDateMonth",
@@ -41,33 +47,14 @@ CATEGORICAL = [
     "ReservedRoomType",
     "DepositType",
     "Agent",
-    "CustomerType",
 ]
 TARGET = "ADR"
 
 
-def load_data(path):
-    df = pd.read_csv(path)
-    df = df[(df[TARGET] > 0) & (df[TARGET] <= 500)].copy()
-    df["Children"] = df["Children"].fillna(0)
-    for col in ["Country", "Agent"]:
-        df[col] = df[col].astype(str).str.strip().replace({"NULL": "Missing", "nan": "Missing"})
-    df["Agent"] = df["Agent"].str.replace(r"\.0$", "", regex=True)
-    return df
-
 
 def build_pipeline(model):
-    preprocessor = ColumnTransformer(
-        [
-            ("num", "passthrough", NUMERIC),
-            (
-                "cat",
-                OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1),
-                CATEGORICAL,
-            ),
-        ]
-    )
-    return Pipeline([("prep", preprocessor), ("model", model)])
+    
+    return Pipeline([("prep", make_preprocessor(NUMERIC,CATEGORICAL)), ("model", model)])
 
 
 def evaluate(pipeline, X, y):
@@ -85,20 +72,25 @@ def main():
     ARTIFACT_DIR.mkdir(exist_ok=True)
     OUTPUT_DIR.mkdir(exist_ok=True)
 
-    df = load_data(DATA_PATH)
+    df = pd.read_csv(DATA_PATH)
     X = df[NUMERIC + CATEGORICAL]
     y = df[TARGET]
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, random_state=SEED
     )
 
-    baseline = build_pipeline(
-        RandomForestRegressor(random_state=SEED, n_jobs=-1)
-    )
+    baseline = build_pipeline(RandomForestRegressor(random_state=SEED, n_jobs=-1))
     start = time.time()
     baseline.fit(X_train, y_train)
     baseline_time = time.time() - start
 
+    baseline_cv = cross_val_score(
+        baseline, X_train, y_train,
+        scoring="neg_root_mean_squared_error",
+        cv=3, n_jobs=-1
+    )
+    baseline_cv_rmse = float(-baseline_cv.mean())
+    baseline_cv_std = float(baseline_cv.std())
     param_distributions = {
         "model__n_estimators": [100, 200, 300],
         "model__max_depth": [10, 20, 30, None],
@@ -109,9 +101,9 @@ def main():
     search = RandomizedSearchCV(
         build_pipeline(RandomForestRegressor(random_state=SEED, n_jobs=-1)),
         param_distributions=param_distributions,
-        n_iter=8,
+        n_iter=20,
         scoring="neg_root_mean_squared_error",
-        cv=3,
+        cv=5,
         random_state=SEED,
         n_jobs=1,
         verbose=1,
@@ -125,6 +117,8 @@ def main():
         "baseline": {
             "test": evaluate(baseline, X_test, y_test),
             "train": evaluate(baseline, X_train, y_train),
+            "cv_rmse": baseline_cv_rmse,
+            "cv_rmse_std": baseline_cv_std,
             "train_seconds": baseline_time,
             "params": baseline.named_steps["model"].get_params(),
         },
