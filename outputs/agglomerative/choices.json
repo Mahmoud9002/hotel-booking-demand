@@ -1,0 +1,38 @@
+[
+  {
+    "stage": "outer_1",
+    "n_clusters": 7,
+    "linkage": "ward",
+    "mean_silhouette": 0.3103616904820837,
+    "eligible": 6,
+    "train_rows": 4000,
+    "elapsed_seconds": 3.495558082999196
+  },
+  {
+    "stage": "outer_2",
+    "n_clusters": 7,
+    "linkage": "ward",
+    "mean_silhouette": 0.3183496437965435,
+    "eligible": 6,
+    "train_rows": 4000,
+    "elapsed_seconds": 2.537152624980081
+  },
+  {
+    "stage": "outer_3",
+    "n_clusters": 7,
+    "linkage": "ward",
+    "mean_silhouette": 0.3129543389476036,
+    "eligible": 6,
+    "train_rows": 4000,
+    "elapsed_seconds": 2.493359334010165
+  },
+  {
+    "stage": "final",
+    "n_clusters": 7,
+    "linkage": "ward",
+    "mean_silhouette": 0.314618227275431,
+    "eligible": 6,
+    "train_rows": 6000,
+    "elapsed_seconds": 4.499488541972823
+  }
+]
