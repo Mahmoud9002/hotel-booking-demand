@@ -103,7 +103,7 @@ def main():
         param_distributions=param_distributions,
         n_iter=20,
         scoring="neg_root_mean_squared_error",
-        cv=5,
+        cv=3,
         random_state=SEED,
         n_jobs=1,
         verbose=1,
