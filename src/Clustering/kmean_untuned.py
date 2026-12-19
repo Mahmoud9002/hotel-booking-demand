@@ -1,9 +1,16 @@
-from PreProcessing import *
+import sys
+from pathlib import Path
 import pandas as pd
 from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score, davies_bouldin_score
 import matplotlib.pyplot as plt
+BASE_DIR = Path(__file__).resolve().parents[2]
+DATA_PATH = BASE_DIR / "data" / "H2.csv"
 
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from src.PreProcessing import make_preprocessor
 df = pd.read_csv("../data/H2.csv")
 
 column_drop = ['IsCanceled', 'Hotel', 'ReservationStatus', 'ReservationStatusDate', 'Agent', 'Country', 'Company', 'ADR',

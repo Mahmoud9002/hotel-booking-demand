@@ -90,7 +90,6 @@ def main():
         cv=3, n_jobs=-1
     )
     baseline_cv_rmse = float(-baseline_cv.mean())
-    baseline_cv_std = float(baseline_cv.std())
     param_distributions = {
         "model__n_estimators": [100, 200, 300],
         "model__max_depth": [10, 20, 30, None],
@@ -118,7 +117,6 @@ def main():
             "test": evaluate(baseline, X_test, y_test),
             "train": evaluate(baseline, X_train, y_train),
             "cv_rmse": baseline_cv_rmse,
-            "cv_rmse_std": baseline_cv_std,
             "train_seconds": baseline_time,
             "params": baseline.named_steps["model"].get_params(),
         },
