@@ -12,30 +12,67 @@ OUT = ROOT / "outputs/eda"
 def main():
     OUT.mkdir(exist_ok=True, parents=True)
     df = pd.read_csv(ROOT / "data/H2.csv")
-    stats = pd.DataFrame({"dtype": df.dtypes.astype(str), "unique": df.nunique(),
-                          "missing": df.isna().sum(), "missing_pct": df.isna().mean() * 100})
-    text = df.select_dtypes(exclude="number").apply(lambda c: c.str.strip())
-    stats["literal_NULL"] = text.eq("NULL").sum().reindex(df.columns, fill_value=0)
-    stats.to_csv(OUT / "fields.csv", index_label="field")
+
+    # Inspect the original fields, including padded NULL strings.
+    print(df.shape)
+    print(df.head())
+    df.info()
+    card_table = pd.DataFrame({
+        "dtype": df.dtypes.astype(str),
+        "unique": df.nunique(),
+        "missing": df.isna().sum(),
+        "missing_pct": df.isna().mean() * 100,
+    })
+    text = df.select_dtypes(exclude="number").copy()
+    for column in text.columns:
+        text[column] = text[column].str.strip()
+    card_table["literal_NULL"] = text.eq("NULL").sum().reindex(df.columns, fill_value=0)
+    card_table.to_csv(OUT / "fields.csv", index_label="field")
+    print(card_table.to_string())
+
+    # Count potential outliers for each numeric field without removing bookings.
     numeric = df.select_dtypes(include="number")
     summary = numeric.describe().T
     summary["skew"] = numeric.skew()
-    span = summary["75%"] - summary["25%"]
-    summary["low"] = summary["25%"] - 1.5 * span
-    summary["high"] = summary["75%"] + 1.5 * span
-    summary["flagged"] = ((numeric < summary.low) | (numeric > summary.high)).sum()
+    summary["low"] = 0.0
+    summary["high"] = 0.0
+    summary["flagged"] = 0
+    for column in numeric.columns:
+        Q1 = summary.loc[column, "25%"]
+        Q3 = summary.loc[column, "75%"]
+        IQR = Q3 - Q1
+        lower_bound = Q1 - 1.5 * IQR
+        upper_bound = Q3 + 1.5 * IQR
+        outliers = (df[column] < lower_bound) | (df[column] > upper_bound)
+        summary.loc[column, "low"] = lower_bound
+        summary.loc[column, "high"] = upper_bound
+        summary.loc[column, "flagged"] = outliers.sum()
     summary.to_csv(OUT / "ranges.csv", index_label="field")
-    nights = df.StaysInWeekendNights + df.StaysInWeekNights
+    print(summary.to_string())
+
+    nights = df["StaysInWeekendNights"] + df["StaysInWeekNights"]
     guests = df[["Adults", "Children", "Babies"]].sum(axis=1, min_count=3)
-    audit = dict(bookings=len(df), fields=len(df.columns), duplicates=int(df.duplicated().sum()),
-                 zero_guests=int(guests.eq(0).sum()), zero_nights=int(nights.eq(0).sum()),
-                 nonpositive_rate=int(df.ADR.le(0).sum()), cancellations=int(df.IsCanceled.sum()))
+    audit = {
+        "bookings": len(df),
+        "fields": len(df.columns),
+        "duplicates": int(df.duplicated().sum()),
+        "zero_guests": int((guests == 0).sum()),
+        "zero_nights": int((nights == 0).sum()),
+        "nonpositive_rate": int((df["ADR"] <= 0).sum()),
+        "cancellations": int(df["IsCanceled"].sum()),
+    }
     (OUT / "quality.json").write_text(json.dumps(audit, indent=2))
     print(audit)
-    print(stats.to_string(), summary.to_string(), sep="\n")
+    plot_distributions(df, text, summary)
+
+
+def plot_distributions(df, text, summary):
     fig, axes = plt.subplots(2, 2, figsize=(11, 6.4), layout="constrained")
-    for ax, values, label in zip(axes[0], [df.LeadTime, df.ADR], ["Lead time (days)", "Nightly rate (EUR)"]):
-        ax.hist(values, bins=60 if label.startswith("Lead") else 200, color="#157967")
+    for ax, values, label, bins in [
+        (axes[0, 0], df["LeadTime"], "Lead time (days)", 60),
+        (axes[0, 1], df["ADR"], "Nightly rate (EUR)", 200),
+    ]:
+        ax.hist(values, bins=bins, color="#157967")
         ax.axvline(values.median(), color="#cd512c", label=f"Median {values.median():g}")
         ax.set(yscale="log", xlabel=label, ylabel="Bookings (log scale)")
         ax.legend(frameon=False)
