@@ -24,7 +24,7 @@ def prepare():
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.pipeline import Pipeline
     from src.PreProcessing import make_preprocessor
-    from src.regression import regression as rf
+    from src.regression import RandomForrest as rf
     from xgboost import XGBClassifier
 
     ADR_PATH.parent.mkdir(exist_ok=True, parents=True)

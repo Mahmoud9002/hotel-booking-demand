@@ -30,6 +30,7 @@ Only the prepare command fits missing pipelines. It reuses the committed best se
 
 ## Model boundaries
 
+- The Decision Tree classification table reads the three published variants from `outputs/classification/decision_tree_metrics.csv`. Its 80/20 split and feature list differ from those used by Logistic Regression and XGBoost. Compare the tree variants within their own table.
 - ADR uses the team's tuned Random Forest from `artifacts/regression/regression_tuned.joblib`. The preparation command imports the team's current Random Forest feature list and pipeline builder. Its fit uses the full H2 source and the team's 80/20 split. Published RF metrics predate the changes to input columns, preprocessing and row filters, so verify them again before final reporting. The estimate times the number of nights is an approximate room total.
 - Cancellation uses `artifacts/xgb_tuned_pipeline.joblib` and the team's tuned XGBoost settings. The demo assumes a quoted nightly rate is available. Both estimators describe the historical H2 data. Inference runs in response to current user input, without a live reservation feed.
 - The training scripts used different splits and preprocessing rules. The GUI keeps the original H2 category padding for both pipelines, and derives the H2 week from arrival date. The model page reports the team's committed results. These choices enable a working demonstration and do not establish a winner across all model families. Recheck the final selected artifacts and published metrics if the team changes its models.

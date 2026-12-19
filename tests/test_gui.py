@@ -7,8 +7,8 @@ import pandas as pd
 import numpy as np
 import joblib
 from src.gui import web
-from src.gui.models import DATA, ADR_PATH, CANCEL_PATH
-from src.regression.regression import NUMERIC, CATEGORICAL
+from src.gui.models import DATA, ADR_PATH, CANCEL_PATH, prepare
+from src.regression.RandomForrest import NUMERIC, CATEGORICAL
 
 
 class TestHotel(unittest.TestCase):
@@ -30,6 +30,13 @@ class TestHotel(unittest.TestCase):
         d["arrival"] = f"{r.ArrivalDateYear}-{month:02d}-{r.ArrivalDateDayOfMonth:02d}"
         return d
 
+    @unittest.skipUnless(ADR_PATH.exists() and CANCEL_PATH.exists(), "Prepare GUI pipelines first")
+    def test_prepare_reuses_saved_pipelines(self):
+        with patch("src.gui.models.pd.read_csv") as read_csv, patch("src.gui.models.joblib.dump") as dump:
+            prepare()
+            read_csv.assert_not_called()
+            dump.assert_not_called()
+
     def test_views(self):
         for page in ["/", "/?row=23969", "/models", "/data", "/data?segment=Direct",
                      "/segments", "/figure/selection", "/figure/lr_matrix", "/figure/lr_roc", "/figure/roc", "/figure/matrix", "/figure/stability", "/figure/tree"]:
@@ -38,6 +45,16 @@ class TestHotel(unittest.TestCase):
         self.assertIn(b"Logistic Regression", self.client.get("/models").data)
         self.assertEqual(self.client.get("/?row=999999").status_code,400)
         self.assertEqual(self.client.get("/figure/other").status_code,404)
+
+    def test_cancellation_tree_results(self):
+        page = self.client.get("/models").get_data(as_text=True)
+        section = page.split('id="cancellation-tree"', 1)[1].split("</section>", 1)[0]
+        rows = pd.read_csv(web.XGB / "decision_tree_metrics.csv")
+        self.assertEqual(section.count("<tr>"), len(rows) + 1)
+        self.assertIn("80/20", section)
+        for _, row in rows.iterrows():
+            self.assertIn(f"<td>{row.Model}</td><td>{row.Accuracy:.4f}</td>", section)
+            self.assertIn(f"<td>{row['ROC-AUC']:.4f}</td>", section)
 
     def test_selected_ward_model(self):
         page = self.client.get("/segments").get_data(as_text=True)

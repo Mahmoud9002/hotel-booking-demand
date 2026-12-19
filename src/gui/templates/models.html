@@ -66,4 +66,10 @@
 <img loading="lazy" src="/figure/lr_matrix" alt="Actual versus predicted decisions for all six Logistic Regression models">
 <img loading="lazy" src="/figure/lr_roc" alt="Test ROC curves for original, PCA and LDA inputs"></details>
 </section>
+<section class="paper block" id="cancellation-tree">
+<h2>Cancellation · Decision Tree</h2>
+<p>These published test scores use an 80/20 split and a different set of booking fields. Compare the three tree variants within this table. Logistic Regression and XGBoost use a separate 70/15/15 split.</p>
+{{table(['Variant','Accuracy','Precision','Recall','F1','ROC-AUC'], cancellation_tree)}}
+<p class="note">The PCA variant retains at least 95% of the variance. The tuned tree uses the original features. RandomizedSearchCV ranked 30 settings by F1 across five folds.</p>
+</section>
 {% endblock %}

@@ -129,10 +129,13 @@ def create_app():
 
     @app.get("/models")
     def models():
+        cancellation_tree = pd.read_csv(XGB/"decision_tree_metrics.csv")
+        tree_columns = ["Model", "Accuracy", "Precision", "Recall", "F1", "ROC-AUC"]
         return render_template("models.html",
                                linear=read(OUT/"regression/linear_regression_results.json"),
                                tree=read(OUT/"regression/decision_tree_results.json"),
                                mixtures=pd.read_csv(OUT/"clustering/gmm_comparison.csv").to_dict("records"),
+                               cancellation_tree=cancellation_tree[tree_columns].values.tolist(),
                                logistic=pd.read_csv(XGB/"logistic_regression_metrics.csv").to_dict("records"),
                                lr_meta=read(XGB/"logistic_experiment.json"),
                                xmeta=read(XGB/"xgb_tuning_meta.json"),
