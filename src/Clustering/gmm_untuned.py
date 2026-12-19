@@ -1,4 +1,5 @@
 import json
+from time import perf_counter
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ PROJECT_DIR = SRC_DIR.parent
 sys.path.insert(0, str(SRC_DIR))
 
 from PreProcessing import make_preprocessor
+from Clustering.profiles import profile_table, plot_groups
 
 DROP_COLUMNS = [
     "IsCanceled", "Hotel", "ReservationStatus", "ReservationStatusDate",
@@ -32,6 +34,7 @@ features = df.drop(columns=DROP_COLUMNS, errors="ignore")
 numerical_columns = features.select_dtypes(include="number").columns.tolist()
 categorical_columns = features.select_dtypes(exclude="number").columns.tolist()
 
+start = perf_counter()
 preprocessor = make_preprocessor(numerical_columns, categorical_columns)
 X = preprocessor.fit_transform(features)
 if hasattr(X, "toarray"):
@@ -42,13 +45,18 @@ X_scaled = scaler.fit_transform(X)
 
 pca = PCA(n_components=10, random_state=42)
 X_pca = pca.fit_transform(X_scaled)
+prep_seconds = perf_counter() - start
 pca_variance = float(pca.explained_variance_ratio_.sum())
 print(f"PCA Variance Explained (10 components): {pca_variance:.4f}")
 
 gmm = GaussianMixture(n_components=4, random_state=42)
+fit_start = perf_counter()
 labels = gmm.fit_predict(X_pca)
+fit_seconds = perf_counter() - fit_start
 
 metrics = {
+    "fit_seconds": fit_seconds, "prep_seconds": prep_seconds,
+    "search_seconds": 0.0,
     "Model": "GMM (Untuned + PCA)",
     "n_components": 4,
     "covariance_type": "full",
@@ -64,12 +72,7 @@ for key, val in metrics.items():
     print(f"{key}: {val}")
 
 df["Cluster"] = labels
-profile_cols = [
-    "ADR", "LeadTime", "StaysInWeekNights", "StaysInWeekendNights",
-    "Adults", "TotalOfSpecialRequests", "IsCanceled",
-]
-profiles = df.groupby("Cluster")[profile_cols].mean().round(2)
-profiles.insert(0, "BookingCount", df["Cluster"].value_counts().sort_index())
+profiles = profile_table(df)
 
 artifact_dir = PROJECT_DIR / "artifacts"
 artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -91,6 +94,8 @@ output_dir.mkdir(parents=True, exist_ok=True)
 (output_dir / "gmm_untuned_metrics.json").write_text(
     json.dumps(metrics, indent=2), encoding="utf-8"
 )
+plot_groups(df, X_pca, pca.explained_variance_ratio_, metrics["Model"],
+            output_dir / "gmm_untuned_pca.png")
 profiles.to_csv(output_dir / "gmm_untuned_profiles.csv")
 
 print("\nCluster Profiles:")

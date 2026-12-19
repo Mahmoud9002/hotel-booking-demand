@@ -3,7 +3,6 @@ from pathlib import Path
 import json
 import joblib
 import pandas as pd
-from sklearn.model_selection import train_test_split
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data/H2.csv"
@@ -19,30 +18,41 @@ def read(path):
     return json.loads(path.read_text(encoding="utf8"))
 
 
-def prepare():
-    """Rebuild missing artifacts only. Reuse the published settings without retuning."""
+def prepare(refresh=False):
+    """Rebuild missing artifacts or explicitly refresh both. Reuse the published settings without retuning."""
     from sklearn.ensemble import RandomForestRegressor
-    from sklearn.pipeline import Pipeline
-    from src.PreProcessing import make_preprocessor
     from src.regression import RandomForrest as rf
-    from xgboost import XGBClassifier
+    from src.Classification.XGBoostClassification import make_pipeline
 
     ADR_PATH.parent.mkdir(exist_ok=True, parents=True)
-    if not ADR_PATH.exists():
+    if refresh or not ADR_PATH.exists():
         print("Rebuilding the team's saved Random Forest configuration", flush=True)
-        data = pd.read_csv(DATA)
-        train, _ = train_test_split(data, test_size=.2, random_state=rf.SEED)
+        x, _, y, _ = rf.split()
         params = read(RF_REPORT)["tuned"]["best_params"]
         model = rf.build_pipeline(RandomForestRegressor(random_state=rf.SEED, n_jobs=-1))
-        model.set_params(**params).fit(train[rf.NUMERIC + rf.CATEGORICAL], train[rf.TARGET])
+        model.set_params(**params).fit(x, y)
         joblib.dump(model, ADR_PATH, compress=3)
-    if not CANCEL_PATH.exists():
+    if refresh or not CANCEL_PATH.exists():
         print("Rebuilding the team's saved XGBoost configuration", flush=True)
-        from src.Classification.booking import NUMERICAL, CATEGORICAL, FEATURES, split
+        from src.Classification.booking import FEATURES, split
         train, _, _ = split(pd.read_csv(DATA))
-        clf = XGBClassifier(tree_method="hist", eval_metric="logloss", random_state=42,
-                            n_jobs=-1, **read(XGB / "xgb_tuning_meta.json")["best_params"])
-        model = Pipeline([("preprocessor", make_preprocessor(NUMERICAL, CATEGORICAL)), ("classifier", clf)])
+        model = make_pipeline(**read(XGB / "xgb_tuning_meta.json")["best_params"])
         model.fit(train[FEATURES], train.IsCanceled)
         joblib.dump(model, CANCEL_PATH, compress=3)
+    if not check_settings(joblib.load(ADR_PATH), joblib.load(CANCEL_PATH)):
+        raise SystemExit("Saved settings have changed. Run python -m src.gui refresh.")
     print("Saved pipelines are ready. Run python -m src.gui")
+
+
+def check_settings(rate, cancel):
+    """Fail clearly if a teammate has local artifacts from a previous experiment."""
+    from src.regression.booking import FEATURES as quote_fields
+    from src.Classification.booking import FEATURES as confirmation_fields
+
+    params = read(RF_REPORT)["tuned"]["best_params"]
+    classifier_params = read(XGB / "xgb_tuning_meta.json")["best_params"]
+    return (list(rate.feature_names_in_) == quote_fields
+            and list(cancel.feature_names_in_) == confirmation_fields
+            and all(rate.get_params().get(k) == v for k, v in params.items())
+            and all(cancel["classifier"].get_params().get(k) == v
+                    for k, v in classifier_params.items()))

@@ -25,4 +25,8 @@
 <form action="/"><label>H2 source row<input type="number" name="row" min="0" max="{{count-1}}" required value="{{data.index[0]}}"></label><button class="primary">Open booking</button></form>
 <p class="note">Dataset summaries use all recorded rows in the selected segment.</p></section>
 </div>
+<section class="paper block"><h2>Distributions and unusual values</h2>
+<p>All H2 bookings. The two upper panels use a log scale to show long tails. The outlier counts are diagnostic and do not exclude any bookings.</p>
+<img src="/figure/eda" loading="lazy" alt="Lead time, nightly rate, cancellations by market and outlier counts">
+</section>
 {% endblock %}

@@ -1,7 +1,4 @@
-"""Confirmation-time inputs and split shared by Logistic Regression and the GUI.
-
-These reproduce the team's XGBoostClassification.py without running its Optuna study.
-"""
+"""Booking confirmation inputs and stratified split for all three classifiers."""
 from sklearn.model_selection import train_test_split
 
 SEED = 42

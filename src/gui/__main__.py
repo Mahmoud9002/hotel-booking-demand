@@ -14,12 +14,12 @@ def main():
             os.environ[env] = str(omp) + ":" + os.environ.get(env, "/usr/local/lib:/usr/lib")
             os.execv(sys.executable, [sys.executable, "-m", "src.gui", *sys.argv[1:]])
     parser = argparse.ArgumentParser(description="City Hotel local booking analysis")
-    parser.add_argument("action", choices=["prepare", "serve", "check"], nargs="?", default="serve")
+    parser.add_argument("action", choices=["prepare", "serve", "check", "refresh"], nargs="?", default="serve")
     parser.add_argument("--port", type=int, default=5082)
     args = parser.parse_args()
-    if args.action == "prepare":
+    if args.action in {"prepare", "refresh"}:
         from .models import prepare
-        prepare()
+        prepare(refresh=args.action == "refresh")
     elif args.action == "check":
         import unittest
         from .models import ADR_PATH, CANCEL_PATH, ROOT

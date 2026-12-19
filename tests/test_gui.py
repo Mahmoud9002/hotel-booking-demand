@@ -51,10 +51,24 @@ class TestHotel(unittest.TestCase):
         section = page.split('id="cancellation-tree"', 1)[1].split("</section>", 1)[0]
         rows = pd.read_csv(web.XGB / "decision_tree_metrics.csv")
         self.assertEqual(section.count("<tr>"), len(rows) + 1)
-        self.assertIn("80/20", section)
+        self.assertIn("70/15/15", section)
         for _, row in rows.iterrows():
             self.assertIn(f"<td>{row.Model}</td><td>{row.Accuracy:.4f}</td>", section)
             self.assertIn(f"<td>{row['ROC-AUC']:.4f}</td>", section)
+
+    def test_final_comparison_and_analysis(self):
+        page = self.client.get("/models").get_data(as_text=True)
+        for chart in ("eda", "tree_cm", "kmeans_tuned", "kmeans_untuned", "gmm_tuned", "gmm_untuned"):
+            with self.client.get("/figure/" + chart) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "image/png")
+        for family in ("kmeans", "gmm"):
+            scores = pd.read_csv(web.OUT / "clustering" / (family + "_comparison.csv"))
+            for value in scores.Silhouette:
+                self.assertIn(f"{value:.4f}", page)
+        for family in ("regression", "decision_tree", "linear_regression"):
+            report = web.read(web.OUT / "regression" / (family + "_results.json"))
+            self.assertIn(f"{report['tuned']['test']['RMSE']:.4f}", page)
 
     def test_selected_ward_model(self):
         page = self.client.get("/segments").get_data(as_text=True)

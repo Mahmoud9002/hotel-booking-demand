@@ -1,4 +1,7 @@
 {
+  "fit_seconds": 0.6277628330281004,
+  "prep_seconds": 0.5487430419889279,
+  "search_seconds": 37.825148792006075,
   "Model": "K-Means (Tuned + PCA)",
   "n_clusters": 9,
   "init": "k-means++",

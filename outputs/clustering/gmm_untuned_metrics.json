@@ -1,4 +1,7 @@
 {
+  "fit_seconds": 0.7333229999640025,
+  "prep_seconds": 0.37370429100701585,
+  "search_seconds": 0.0,
   "Model": "GMM (Untuned + PCA)",
   "n_components": 4,
   "covariance_type": "full",

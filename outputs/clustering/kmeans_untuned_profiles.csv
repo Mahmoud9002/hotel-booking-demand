@@ -1,5 +1,5 @@
-Cluster,BookingCount,ADR,LeadTime,StaysInWeekNights,StaysInWeekendNights,Adults,TotalOfSpecialRequests,IsCanceled
-0,28500,103.26,78.89,2.28,0.89,1.87,0.81,0.34
-1,22509,89.09,106.26,1.85,0.66,1.62,0.31,0.23
-2,12644,93.04,220.37,2.0,0.57,1.82,0.0,1.0
-3,15677,142.19,81.57,2.63,0.99,2.17,0.84,0.36
+Cluster,BookingCount,ADR,LeadTime,StaysInWeekNights,StaysInWeekendNights,Adults,TotalOfSpecialRequests,IsCanceled,MarketSegment,MarketSegmentShare,Meal,MealShare,DepositType,DepositTypeShare,ReservedRoomType,ReservedRoomTypeShare
+0,28500,103.26,78.89,2.28,0.89,1.87,0.81,0.34,Online TA,0.8832,BB,0.6118,No Deposit,0.9998,A,0.9953
+1,22509,89.09,106.26,1.85,0.66,1.62,0.31,0.23,Offline TA/TO,0.35,BB,0.8259,No Deposit,0.985,A,0.9522
+2,12644,93.04,220.37,2.0,0.57,1.82,0.0,1.0,Groups,0.6121,BB,0.9107,Non Refund,0.9914,A,0.9961
+3,15677,142.19,81.57,2.63,0.99,2.17,0.84,0.36,Online TA,0.8034,BB,0.9418,No Deposit,0.9994,D,0.7108

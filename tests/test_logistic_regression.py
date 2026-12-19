@@ -1,5 +1,4 @@
 """Regression checks for the published cancellation experiment and local pipelines."""
-import ast
 import hashlib
 import json
 import unittest
@@ -24,15 +23,12 @@ class TestLogistic(unittest.TestCase):
         cls.meta = json.loads((lr.OUT / "logistic_experiment.json").read_text())
 
     def test_same_inputs_and_rows_as_xgboost(self):
-        # Importing the team's training script would run an entire Optuna study.
-        tree = ast.parse((lr.ROOT / "src/Classification/XGBoostClassification.py").read_text())
-        fields = {node.targets[0].id: ast.literal_eval(node.value)
-                  for node in tree.body if isinstance(node, ast.Assign)
-                  and isinstance(node.targets[0], ast.Name)
-                  and node.targets[0].id in {"DROP_COLS", "NUMERICAL", "CATEGORICAL"}}
-        self.assertEqual(lr.NUMERICAL, fields["NUMERICAL"])
-        self.assertEqual(lr.CATEGORICAL, fields["CATEGORICAL"])
-        self.assertEqual(set(lr.FEATURES), set(self.data) - set(fields["DROP_COLS"]))
+        from src.Classification import XGBoostClassification as xgb, decision_tree
+        for family in (xgb, decision_tree):
+            self.assertEqual(lr.NUMERICAL, family.NUMERICAL)
+            self.assertEqual(lr.CATEGORICAL, family.CATEGORICAL)
+            self.assertIs(lr.split, family.split)
+        self.assertEqual(len(lr.FEATURES), 24)
         self.assertFalse(set(lr.FEATURES) & {"ReservationStatus", "ReservationStatusDate",
                          "IsCanceled", "AssignedRoomType", "BookingChanges", "DaysInWaitingList"})
         self.assertEqual(self.meta["features"], lr.FEATURES)

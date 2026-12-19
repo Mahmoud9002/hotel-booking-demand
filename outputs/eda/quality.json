@@ -1,0 +1,9 @@
+{
+  "bookings": 79330,
+  "fields": 31,
+  "duplicates": 25902,
+  "zero_guests": 167,
+  "zero_nights": 331,
+  "nonpositive_rate": 1208,
+  "cancellations": 33102
+}

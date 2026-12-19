@@ -1,0 +1,16 @@
+{
+  "best_params": {
+    "classifier__criterion": "entropy",
+    "classifier__max_depth": 20,
+    "classifier__max_features": null,
+    "classifier__min_samples_leaf": 28,
+    "classifier__min_samples_split": 15
+  },
+  "search_seconds": 64.25661454198416,
+  "scoring": "roc_auc",
+  "n_iter": 30,
+  "folds": 5,
+  "components": 45,
+  "input_dim": 313,
+  "variance": 0.9504895664433017
+}

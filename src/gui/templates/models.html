@@ -6,22 +6,23 @@
 </tbody></table></div>
 {% endmacro %}
 {% macro params(settings) %}
-<dl>{% for k,v in settings.items() %}<dt>{{k.replace('model__','')}}</dt><dd>{{v}}</dd>{% endfor %}</dl>
+<dl>{% for k,v in settings.items() %}<dt>{{k.replace('model__','').replace('classifier__','')}}</dt><dd>{{v}}</dd>{% endfor %}</dl>
 {% endmacro %}
 {% block body %}
 <div class="heading"><div><h1>Model comparison</h1><p>Team evaluation reports and tuning results. Compare variants within each task.</p></div></div>
 <section class="paper block">
 <h2>Nightly rate · Random Forest</h2>
-<p>The forecast uses the current team pipeline with the published settings. The scores below come from the earlier training run, before the team changed preprocessing and inputs.</p>
-{{table(['Test results','MAE','MSE','RMSE','R²'],[['Baseline',rf.baseline.test.MAE,rf.baseline.test.MSE,rf.baseline.test.RMSE,rf.baseline.test.R2],['Tuned',rf.tuned.test.MAE,rf.tuned.test.MSE,rf.tuned.test.RMSE,rf.tuned.test.R2]])}}
-<details><summary>RandomizedSearchCV · 3 folds</summary>
-<p>Best cross-validation RMSE {{'%.4f'|format(rf.tuned.cv_rmse)}}. The updated training script uses all H2 bookings.</p>{{params(rf.tuned.best_params)}}</details>
-<details><summary>Linear regression and decision tree results</summary>
-{{table(['Reported test results','MAE','RMSE','R²'],[
-['Linear · baseline',linear.baseline.test.MAE,linear.baseline.test.RMSE,linear.baseline.test.R2],
-['Linear · tuned',linear.tuned.test.MAE,linear.tuned.test.RMSE,linear.tuned.test.R2],
-['Tree · baseline',tree.baseline.MAE,tree.baseline.RMSE,tree.baseline.R2],
-['Tree · tuned',tree.tuned.MAE,tree.tuned.RMSE,tree.tuned.R2]])}}</details>
+<p>The forecast uses the Random Forest chosen by three-fold training RMSE. All rows use the same 20 pre-quote fields and the same held-out bookings. Tuning reduced the cross-validation error. On the test bookings the baseline had slightly lower RMSE.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Variant</th><th>CV RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test R²</th><th>Fit (s)</th></tr></thead>
+<tbody>{% for label,report in [('Linear',linear),('Decision Tree',tree),('Random Forest',rf)] %}
+{% for variant in ['baseline','tuned'] %}{% set r=report[variant] %}
+<tr><td>{{label}}</td><td>{{variant.title()}}</td>
+{% for value in [r.cv_rmse,r.test.MAE,r.test.RMSE,r.test.R2,r.train_seconds] %}<td>{{'%.4f'|format(value)}}</td>{% endfor %}</tr>
+{% endfor %}{% endfor %}</tbody></table></div>
+<details><summary>Selected regression settings</summary>
+{% for label,report in [('Linear',linear),('Decision Tree',tree),('Random Forest',rf)] %}
+<h3>{{label}}</h3>{{params(report.tuned.best_params)}}
+{% endfor %}</details>
 </section>
 <section class="paper block">
 <h2>Cancellation · XGBoost</h2>
@@ -43,10 +44,6 @@
 <img loading="lazy" src="/figure/selection" alt="Mean silhouette at each Ward cut with one reassignment">
 <div class="scroll"><table id="ward-grid"><thead><tr><th>Linkage</th><th>Groups</th><th>Mean silhouette</th><th>Standard deviation</th></tr></thead>
 <tbody>{% for g in grid %}<tr><td>{{g.linkage.title()}} {{'· Selected' if g.selected}}</td><td>{{g.n_clusters}}</td><td>{{'%.5f'|format(g.mean_silhouette)}}</td><td>{{'%.5f'|format(g.sd_silhouette)}}</td></tr>{% endfor %}</tbody></table></div></details>
-<details><summary>Gaussian mixture comparison</summary>
-<p>The GMM scores use a different sampling and evaluation protocol from Ward.</p>
-{% set g,h=mixtures %}{{table(['GMM','Components','Silhouette','Davies–Bouldin'],[
-['Baseline',g.n_components,g.Silhouette,g.Davies_Bouldin],['Tuned',h.n_components,h.Silhouette,h.Davies_Bouldin]])}}</details>
 <a class="link more" href="/segments">Explore all {{selected.k}} segments</a></section>
 <section class="paper block">
 <h2>Cancellation · Logistic Regression</h2>
@@ -68,8 +65,26 @@
 </section>
 <section class="paper block" id="cancellation-tree">
 <h2>Cancellation · Decision Tree</h2>
-<p>These published test scores use an 80/20 split and a different set of booking fields. Compare the three tree variants within this table. Logistic Regression and XGBoost use a separate 70/15/15 split.</p>
-{{table(['Variant','Accuracy','Precision','Recall','F1','ROC-AUC'], cancellation_tree)}}
-<p class="note">The PCA variant retains at least 95% of the variance. The tuned tree uses the original features. RandomizedSearchCV ranked 30 settings by F1 across five folds.</p>
+<p>All three classifiers use the same 24 fields, 70/15/15 split and five training folds. Selection uses mean ROC-AUC. The table also shows the trade-off in F1.</p>
+{{table(['Variant','Accuracy','Precision','Recall','F1','ROC-AUC','CV AUC','Fit (s)'], cancellation_tree)}}
+<p class="note">PCA retained {{'%.2f'|format(tree_meta.variance*100)}}% in {{tree_meta.components}} components. RandomizedSearchCV ranked {{tree_meta.n_iter}} settings on original features.</p>
+<details><summary>Tree settings and confusion matrices</summary>{{params(tree_meta.best_params)}}
+<img src="/figure/tree_cm" loading="lazy" alt="Baseline, PCA and tuned Decision Tree confusion matrices"></details>
+</section>
+<section class="paper block">
+<h2>Booking segments · K-Means and GMM</h2>
+<p>Both use ten components fitted to all H2 bookings. Silhouette uses the same random 10,000 bookings. Ward uses a separate sample and validation procedure.</p>
+{% for key,title in [('kmeans','K-Means'),('gmm','Gaussian mixture')] %}
+{% set study=cluster_results[key] %}
+<h3>{{title}}</h3>
+<div class="scroll"><table><thead><tr><th>Variant</th><th>Groups</th><th>Silhouette</th><th>Davies–Bouldin</th><th>Fit (s)</th></tr></thead>
+<tbody>{% for r in study.rows %}<tr><td>{{'Baseline' if loop.first else 'Tuned'}}</td><td>{{r.n_clusters if key=='kmeans' else r.n_components}}</td>
+{% for n in [r.Silhouette,r.Davies_Bouldin,r.fit_seconds] %}<td>{{'%.4f'|format(n)}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<details><summary>{{title}} profiles and PCA views</summary>
+<p>{% if key=='kmeans' %}The team screened 36 settings. The 1% minimum applies to the search sample only.{% else %}The team screened 28 combinations of component count and covariance by silhouette.{% endif %} Treat the two-booking group as exceptional. ADR and cancellations are descriptive only.</p>
+<div class="split">{% for v in ['untuned','tuned'] %}<img loading="lazy" src="/figure/{{key}}_{{v}}" alt="{{title}} {{v}} PCA view">{% endfor %}</div>
+<div class="scroll"><table><thead><tr><th>Tuned group</th><th>Bookings</th><th>Top segment</th><th>Mean lead (days)</th><th>Mean ADR</th><th>Canceled</th></tr></thead>
+<tbody>{% for r in study.profiles %}<tr><td>{{r.Cluster}}</td><td>{{r.BookingCount}}</td><td>{{r.MarketSegment}}</td><td>{{r.LeadTime}}</td><td>{{r.ADR}}</td><td>{{'%.0f%%'|format(100*r.IsCanceled)}}</td></tr>{% endfor %}</tbody></table></div></details>
+{% endfor %}
 </section>
 {% endblock %}

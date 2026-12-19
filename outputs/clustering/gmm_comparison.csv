@@ -1,3 +1,3 @@
-Model,n_components,covariance_type,PCA_Variance_Explained,Silhouette,Davies_Bouldin,Calinski_Harabasz,BIC,AIC
-GMM (Untuned + PCA),4,full,0.3961,0.1855,1.9857,9905.67,1594377.42,1591936.42
-GMM (Tuned + PCA),8,tied,0.3961,0.3177,0.9387,18266.21,2131946.71,2130628.76
+fit_seconds,prep_seconds,search_seconds,Model,n_components,covariance_type,PCA_Variance_Explained,Silhouette,Davies_Bouldin,Calinski_Harabasz,BIC,AIC
+0.7333229999640025,0.37370429100701585,0.0,GMM (Untuned + PCA),4,full,0.3961,0.1855,1.9857,9905.67,1594377.42,1591936.42
+1.9842957500368357,0.492493707977701,26.621628833992872,GMM (Tuned + PCA),8,tied,0.3961,0.3177,0.9387,18266.21,2131946.71,2130628.76

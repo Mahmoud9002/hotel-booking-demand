@@ -7,54 +7,27 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import RandomizedSearchCV, train_test_split
+from sklearn.model_selection import RandomizedSearchCV
 from sklearn.pipeline import Pipeline
 from sklearn.model_selection import cross_val_score
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-DATA_PATH = BASE_DIR / "data" / "H2.csv"
+
 
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from src.PreProcessing import make_preprocessor
 
-SEED = 42
-ARTIFACT_DIR = BASE_DIR / "artifacts" / "regression"
-OUTPUT_DIR = BASE_DIR / "outputs" / "regression"
-
-NUMERIC = [
-    "LeadTime",
-    "ArrivalDateYear",
-    "ArrivalDateWeekNumber",
-    "ArrivalDateDayOfMonth",
-    "StaysInWeekendNights",
-    "StaysInWeekNights",
-    "Adults",
-    "Children",
-    "Babies",
-    "IsRepeatedGuest",
-    "PreviousCancellations",
-    "PreviousBookingsNotCanceled",
-]
-CATEGORICAL = [
-    "ArrivalDateMonth",
-    "Meal",
-    "Country",
-    "MarketSegment",
-    "DistributionChannel",
-    "ReservedRoomType",
-    "DepositType",
-    "Agent",
-]
-TARGET = "ADR"
-
+from src.regression.booking import (SEED, NUMERIC, CATEGORICAL, TARGET, split,
+                                    OUTPUT_DIR, ARTIFACT_DIR)
 
 
 def build_pipeline(model):
-    
-    return Pipeline([("prep", make_preprocessor(NUMERIC,CATEGORICAL)), ("model", model)])
+    # Same encoded values as the shared factory, stored densely for faster tree fits.
+    prep = make_preprocessor(NUMERIC, CATEGORICAL).set_params(sparse_threshold=0)
+    return Pipeline([("prep", prep), ("model", model)])
 
 
 def evaluate(pipeline, X, y):
@@ -69,15 +42,10 @@ def evaluate(pipeline, X, y):
 
 
 def main():
-    ARTIFACT_DIR.mkdir(exist_ok=True)
-    OUTPUT_DIR.mkdir(exist_ok=True)
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_csv(DATA_PATH)
-    X = df[NUMERIC + CATEGORICAL]
-    y = df[TARGET]
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=SEED
-    )
+    X_train, X_test, y_train, y_test = split()
 
     baseline = build_pipeline(RandomForestRegressor(random_state=SEED, n_jobs=-1))
     start = time.time()
@@ -87,7 +55,7 @@ def main():
     baseline_cv = cross_val_score(
         baseline, X_train, y_train,
         scoring="neg_root_mean_squared_error",
-        cv=3, n_jobs=-1
+        cv=3, n_jobs=1
     )
     baseline_cv_rmse = float(-baseline_cv.mean())
     param_distributions = {
@@ -105,12 +73,13 @@ def main():
         cv=3,
         random_state=SEED,
         n_jobs=1,
-        verbose=1,
+        error_score="raise", verbose=2,
     )
     start = time.time()
     search.fit(X_train, y_train)
     tuned_time = time.time() - start
     tuned = search.best_estimator_
+    pd.DataFrame(search.cv_results_).to_csv(OUTPUT_DIR / "forest_search.csv", index=False)
 
     results = {
         "baseline": {
@@ -125,6 +94,7 @@ def main():
             "train": evaluate(tuned, X_train, y_train),
             "cv_rmse": float(-search.best_score_),
             "search_seconds": tuned_time,
+            "train_seconds": search.refit_time_,
             "best_params": search.best_params_,
         },
     }

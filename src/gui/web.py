@@ -7,7 +7,7 @@ import joblib
 import pandas as pd
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
-from .models import DATA, OUT, XGB, RF_REPORT, ADR_PATH, CANCEL_PATH, read
+from .models import DATA, OUT, XGB, RF_REPORT, ADR_PATH, CANCEL_PATH, check_settings, read
 
 AGG = OUT / "agglomerative"
 CATEGORIES = ["Meal", "Country", "MarketSegment", "DistributionChannel", "ReservedRoomType",
@@ -62,6 +62,7 @@ def create_app():
     ready = ADR_PATH.is_file() and CANCEL_PATH.is_file()
     if ready:
         forest, classifier = joblib.load(ADR_PATH), joblib.load(CANCEL_PATH)
+        ready = check_settings(forest, classifier)
     df = pd.read_csv(DATA)
     categories = {k: {v.strip(): v for v in df[k].dropna().unique()} for k in CATEGORIES}
     categories["Country"]["Unknown"] = float("nan")
@@ -81,6 +82,13 @@ def create_app():
     figures = {"selection": AGG/"selection.png", "tree": AGG/"dendrogram_pca.png", "stability": AGG/"comparison.png",
                "lr_roc": XGB/"logistic_roc.png", "lr_matrix": XGB/"logistic_confusion.png",
                "roc": XGB/"xgb_tuned_roc_curve.png", "matrix": XGB/"xgb_tuned_confusion_matrix.png"}
+
+    figures["eda"] = OUT / "eda/distributions.png"
+    figures["tree_cm"] = XGB / "decision_tree_confusion.png"
+    for family in ("gmm", "kmeans"):
+        for variant in ("untuned", "tuned"):
+            key = f"{family}_{variant}"
+            figures[key] = OUT / f"clustering/{key}_pca.png"
 
     @app.context_processor
     def context():
@@ -109,7 +117,7 @@ def create_app():
     @app.post("/predict")
     def forecast():
         if not ready:
-            return jsonify(error="Run python -m src.gui prepare, then restart the app."),503
+            return jsonify(error="Run python -m src.gui refresh, then restart the app."),503
         try:
             row = fields(request.form, categories)
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
@@ -130,11 +138,18 @@ def create_app():
     @app.get("/models")
     def models():
         cancellation_tree = pd.read_csv(XGB/"decision_tree_metrics.csv")
-        tree_columns = ["Model", "Accuracy", "Precision", "Recall", "F1", "ROC-AUC"]
+        tree_columns = ["Model", "Accuracy", "Precision", "Recall", "F1", "ROC-AUC", "CV_AUC", "fit_seconds"]
+        cluster_results = {}
+        for key in ("kmeans", "gmm"):
+            base = OUT / "clustering"
+            cluster_results[key] = dict(
+                rows=pd.read_csv(base / f"{key}_comparison.csv").to_dict("records"),
+                profiles=pd.read_csv(base / f"{key}_tuned_profiles.csv").to_dict("records"),
+            )
         return render_template("models.html",
                                linear=read(OUT/"regression/linear_regression_results.json"),
                                tree=read(OUT/"regression/decision_tree_results.json"),
-                               mixtures=pd.read_csv(OUT/"clustering/gmm_comparison.csv").to_dict("records"),
+                               cluster_results=cluster_results, tree_meta=read(XGB/"decision_tree_meta.json"),
                                cancellation_tree=cancellation_tree[tree_columns].values.tolist(),
                                logistic=pd.read_csv(XGB/"logistic_regression_metrics.csv").to_dict("records"),
                                lr_meta=read(XGB/"logistic_experiment.json"),
