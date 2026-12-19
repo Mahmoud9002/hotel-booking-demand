@@ -3,12 +3,9 @@ import time
 from pathlib import Path
 import sys
 import joblib
-import numpy as np
 import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import RandomizedSearchCV
-from sklearn.pipeline import Pipeline
 from sklearn.model_selection import cross_val_score
 
 
@@ -18,27 +15,8 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from src.PreProcessing import make_preprocessor
-
-from src.regression.booking import (SEED, NUMERIC, CATEGORICAL, TARGET, split,
-                                    OUTPUT_DIR, ARTIFACT_DIR)
-
-
-def build_pipeline(model):
-    # Same encoded values as the shared factory, stored densely for faster tree fits.
-    prep = make_preprocessor(NUMERIC, CATEGORICAL).set_params(sparse_threshold=0)
-    return Pipeline([("prep", prep), ("model", model)])
-
-
-def evaluate(pipeline, X, y):
-    pred = pipeline.predict(X)
-    mse = mean_squared_error(y, pred)
-    return {
-        "MAE": float(mean_absolute_error(y, pred)),
-        "MSE": float(mse),
-        "RMSE": float(np.sqrt(mse)),
-        "R2": float(r2_score(y, pred)),
-    }
+from src.regression.booking import SEED, NUMERIC, CATEGORICAL, split, OUTPUT_DIR, ARTIFACT_DIR
+from src.regression.comparison import build_pipeline, evaluate
 
 
 def main():

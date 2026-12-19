@@ -1,39 +1,38 @@
-"""Common evaluation for the team's Linear and Decision Tree regressors."""
+"""Shared pipeline and metrics for the three ADR models."""
 import json
-from time import perf_counter
 
 import joblib
+import numpy as np
 import pandas as pd
-from sklearn.model_selection import GridSearchCV, cross_val_score
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.pipeline import Pipeline
 
-from src.regression.booking import split, ARTIFACT_DIR, OUTPUT_DIR
-from src.regression.RandomForrest import build_pipeline, evaluate
+from src.PreProcessing import make_preprocessor
+from src.regression.booking import ARTIFACT_DIR, OUTPUT_DIR, NUMERIC, CATEGORICAL
 
 
-def run(name, estimator, grid):
-    X, xt, y, yt = split()
-    baseline = build_pipeline(estimator)
-    cv = dict(scoring="neg_root_mean_squared_error", cv=3, n_jobs=1, error_score="raise")
-    base_score = -cross_val_score(baseline, X, y, **cv).mean()
-    start = perf_counter()
-    baseline.fit(X, y)
-    fit = perf_counter() - start
+def build_pipeline(model):
+    # Keep the same dense representation for all three regressors.
+    prep = make_preprocessor(NUMERIC, CATEGORICAL).set_params(sparse_threshold=0)
+    return Pipeline([("prep", prep), ("model", model)])
 
-    search = GridSearchCV(baseline, grid, **cv)
-    start = perf_counter()
-    search.fit(X, y)
-    elapsed = perf_counter() - start
-    OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
-    ARTIFACT_DIR.mkdir(exist_ok=True, parents=True)
-    results = {}
-    for variant, model, score, seconds in [
-        ("baseline", baseline, base_score, fit),
-        ("tuned", search.best_estimator_, -search.best_score_, search.refit_time_),
-    ]:
-        results[variant] = dict(test=evaluate(model, xt, yt), train=evaluate(model, X, y),
-                                cv_rmse=score, train_seconds=seconds)
-        joblib.dump(model, ARTIFACT_DIR / f"{name}_{variant}.joblib")
-    results["tuned"].update(best_params=search.best_params_, search_seconds=elapsed)
+
+def evaluate(pipeline, X, y):
+    pred = pipeline.predict(X)
+    mse = mean_squared_error(y, pred)
+    return {
+        "MAE": float(mean_absolute_error(y, pred)),
+        "MSE": float(mse),
+        "RMSE": float(np.sqrt(mse)),
+        "R2": float(r2_score(y, pred)),
+    }
+
+
+def save_results(name, baseline, search, results):
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    joblib.dump(baseline, ARTIFACT_DIR / f"{name}_baseline.joblib")
+    joblib.dump(search.best_estimator_, ARTIFACT_DIR / f"{name}_tuned.joblib")
     pd.DataFrame(search.cv_results_).to_csv(OUTPUT_DIR / f"{name}_search.csv", index=False)
     (OUTPUT_DIR / f"{name}_results.json").write_text(json.dumps(results, indent=2))
-    print(results)
+    print(json.dumps(results, indent=2))
