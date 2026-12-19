@@ -26,7 +26,7 @@ Only the prepare command fits missing pipelines. It reuses the committed best se
 3. Compare the rate and risk changes. The expected direction and magnitude depend on the saved pipelines. Outputs can vary across library versions. These are model estimates. Editing one field does not establish a causal effect.
 4. Edit the quoted rate. The real quote is an input to the cancellation classifier only. The ADR estimate is independent of that field. To illustrate both classes, switch to H2 booking 23969. The classifier uses a 50% probability cutoff. Reset restores the selected example.
 5. Dataset filters by market segment and opens an H2 source row using its zero-based index. Results use the historical H2 arrival range, July 2015 through August 2017. Correct any zero-guest or zero-night record before requesting a forecast.
-6. Models shows the published baseline and tuned results, selected settings, confusion matrix, ROC curve and 28 clustering candidates. The [Logistic Regression comparison](LOGISTIC_REGRESSION.md) covers original, PCA and LDA features. Segments shows Ward profiles, PCA, the dendrogram and the separate single reassignment experiment.
+6. Models shows the published baseline and tuned results, selected settings, confusion matrix, ROC curve and 14 Ward cluster counts. The [Logistic Regression comparison](LOGISTIC_REGRESSION.md) covers original, PCA and LDA features. Segments shows the ten final Ward profiles after one reassignment, an example booking that changed groups, and the dendrogram before reassignment alongside the final PCA view. See [the clustering guide](AGGLOMERATIVE.md) to reproduce the search.
 
 ## Model boundaries
 
@@ -34,7 +34,7 @@ Only the prepare command fits missing pipelines. It reuses the committed best se
 - Cancellation uses `artifacts/xgb_tuned_pipeline.joblib` and the team's tuned XGBoost settings. The demo assumes a quoted nightly rate is available. Both estimators describe the historical H2 data. Inference runs in response to current user input, without a live reservation feed.
 - The training scripts used different splits and preprocessing rules. The GUI keeps the original H2 category padding for both pipelines, and derives the H2 week from arrival date. The model page reports the team's committed results. These choices enable a working demonstration and do not establish a winner across all model families. Recheck the final selected artifacts and published metrics if the team changes its models.
 - The interface accepts the trained H2 input ranges, with explicit week and weekend night counts. It checks the form values, but cannot verify that every combination is realistic. Unavailable artifacts produce setup instructions instead of simulated predictions.
-- The five checks in `python -m src.gui check` cover all views, invalid inputs, missing pipelines, study dates, and predictions compared directly with the original rows for seven examples. The app is intended for a local classroom demonstration.
+- The checks in `python -m src.gui check` cover all views, invalid inputs, missing pipelines, study dates, and predictions compared directly with the original rows for seven examples. The app is intended for a local classroom demonstration.
 
 For standalone unittest discovery on macOS, the application launcher's automatic OpenMP setup does not run. If the scikit-learn wheel contains libomp, use the following equivalent Terminal command from your activated environment.
 

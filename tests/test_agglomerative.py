@@ -16,7 +16,7 @@ from threadpoolctl import threadpool_limits
 from src.PreProcessing import make_preprocessor
 from src.Clustering.agglomerative.core import (ROOT,OUT,DROP,GRID,load,folds,pipeline,attach)
 from src.Clustering.agglomerative.evaluate import settings
-from src.Clustering.agglomerative.search import select
+from src.Clustering.agglomerative.search import score
 from src.Clustering.agglomerative.plots import tree_matrix
 
 
@@ -76,15 +76,36 @@ class HierarchyTests(unittest.TestCase):
                 self.assertFalse(np.intersect1d(self.groups[a[v]],self.groups[b]).size)
 
     def test_inner_selection(self):
-        self.assertEqual(len(list(ParameterGrid(GRID))),28)
-        self.assertEqual(select(dict(mean_test_balanced=np.array([1,.8,1]),
-                                    mean_test_sil=np.array([.2,.8,.3]))),2)
-        self.assertEqual(len(settings()),4)
+        self.assertEqual(len(list(ParameterGrid(GRID))),14)
+        choices = settings()
+        self.assertEqual(len(choices),4)
+        for stage, params in choices.items():
+            self.assertEqual(params, dict(linkage="ward", n_clusters=10, refine=True))
+            grid = pd.read_csv(OUT / (stage + "_grid.csv"))
+            means = grid[[f"fold{i}" for i in range(1,6)]].mean(axis=1, skipna=False)
+            np.testing.assert_allclose(means,grid.mean_silhouette,equal_nan=True)
+            self.assertEqual(grid.loc[means.idxmax(),"n_clusters"],params["n_clusters"])
+            self.assertNotIn("balanced_folds", grid)
+
+    def test_refinement_inside_fold(self):
+        from src.Clustering.agglomerative.core import reassign
+        a,b = folds(self.groups,5)[0]
+        with threadpool_limits(limits=1), warnings.catch_warnings(record=True):
+            model = pipeline(self.data, settings()["final"]).fit(self.data.iloc[a])
+            t = model["cluster"]
+            z,_ = reassign(t.training_, t.cut_labels_)
+            np.testing.assert_array_equal(t.labels_, z)
+            v = model[:-1].transform(self.data.iloc[b])
+            y = attach(t.training_, z, v, "ward")
+            value = score(model, self.data.iloc[b])["sil"]
+            self.assertAlmostEqual(value,silhouette_score(v,y),places=6)
+            grid = pd.read_csv(OUT/"final_grid.csv")
+            self.assertAlmostEqual(grid.loc[grid.selected,"fold1"].iloc[0], value)
 
     def test_outer_scores(self):
         df = pd.read_csv(OUT/'outer_scores.csv')
         summary = pd.read_csv(OUT/'summary.csv').set_index('model')
-        self.assertEqual(len(df),6)
+        self.assertEqual(len(df),15)
         self.assertTrue((df.groupby('model').validation_n.sum()==6000).all())
         np.testing.assert_allclose(df.train-df.validation,df.gap)
         for metric,key in [('validation','validation_sil'),('train','train_sil'),('gap','mean_gap')]:
@@ -97,10 +118,10 @@ class HierarchyTests(unittest.TestCase):
                 tree = pipeline(self.data,options).fit(self.data)['cluster']
                 Z,_ = tree_matrix(tree)
                 y = cut_tree(Z,n_clusters=tree.n_clusters).ravel()
-                self.assertEqual(adjusted_rand_score(y,tree.labels_),1.)
+                self.assertEqual(adjusted_rand_score(y,getattr(tree,'cut_labels_',tree.labels_)),1.)
                 sample = pd.read_csv(OUT/'assignments.csv')[name]
-                self.assertEqual(adjusted_rand_score(sample,y),1.)
-                self.assertAlmostEqual(silhouette_score(tree.training_,y),summary.loc[name,'final_sil'],places=6)
+                np.testing.assert_array_equal(sample,tree.labels_)
+                self.assertAlmostEqual(silhouette_score(tree.training_,sample),summary.loc[name,'final_sil'],places=6)
 
     def test_single_reassignment(self):
         from src.Clustering.agglomerative.refinement import reassign
@@ -121,16 +142,26 @@ class HierarchyTests(unittest.TestCase):
             tree = final_fit(self.data, settings()['final'])['cluster']
             rows = pd.read_csv(DEST/'assignments.csv')
             np.testing.assert_array_equal(rows.source_row,self.data.index)
-            z, _ = reassign(tree.training_,tree.labels_)
-            np.testing.assert_array_equal(rows.Tuned,tree.labels_)
+            z, _ = reassign(tree.training_,tree.cut_labels_)
+            np.testing.assert_array_equal(rows.Cut,tree.cut_labels_)
             np.testing.assert_array_equal(rows.Refined,z)
-            self.assertEqual(len(np.unique(z)),7)
+            np.testing.assert_array_equal(tree.labels_,z)
+            self.assertEqual(len(np.unique(z)),10)
             self.assertTrue((rows.distance_nearest <= rows.distance_original).all())
             summary = pd.read_csv(DEST/'summary.csv').set_index('model')
-            self.assertEqual((z != tree.labels_).sum(),summary.loc['Refined','changed'])
+            self.assertEqual((z != tree.cut_labels_).sum(),summary.loc['Refined','changed'])
             outer = pd.read_csv(DEST/'outer_scores.csv')
-            for name in ('Tuned','Refined'):
+            for name in ('Cut','Refined'):
                 part = outer[outer.model == name]
                 self.assertEqual(sorted(part.fold),[1,2,3])
-                for key in ('train','validation','gap','assignment_gap','dbi'):
-                    self.assertAlmostEqual(part[key].mean(),summary.loc[name,key])
+                for key,col in [('train','train_sil'),('validation','validation_sil'),
+                                ('gap','mean_gap'),('dbi','validation_dbi')]:
+                    self.assertAlmostEqual(part[key].mean(),summary.loc[name,col])
+
+    def test_final_profiles(self):
+        profiles = pd.read_csv(OUT/"profiles.csv").query("model == 'Tuned'").sort_values("group")
+        y = pd.read_csv(OUT/"assignments.csv").Tuned
+        np.testing.assert_array_equal(profiles["count"],np.bincount(y))
+        np.testing.assert_allclose(profiles.share, profiles["count"]/len(y))
+        self.assertEqual(profiles["count"].sum(),6000)
+        self.assertEqual(len(profiles),10)
