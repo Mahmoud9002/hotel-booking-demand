@@ -1,19 +1,12 @@
-import optuna
-import joblib
 import json
 import sys
-from time import perf_counter
 from pathlib import Path
+from time import perf_counter
 
-ROOT = Path(__file__).resolve().parents[2]
-if __package__ in (None, ""):
-    sys.path.insert(0, str(ROOT))
-OUT = ROOT / "outputs/classification"
-ART = ROOT / "artifacts"
-from src.Classification.booking import NUMERICAL, CATEGORICAL, FEATURES, split, SEED
+import joblib
 import matplotlib.pyplot as plt
-from src.PreProcessing import make_preprocessor
 import numpy as np
+import optuna
 import pandas as pd
 from sklearn.metrics import (
     accuracy_score,
@@ -25,9 +18,19 @@ from sklearn.metrics import (
     roc_auc_score,
     RocCurveDisplay,
 )
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedKFold, cross_val_score
 from sklearn.pipeline import Pipeline
 from xgboost import XGBClassifier
+
+ROOT = Path(__file__).resolve().parents[2]
+if __package__ in (None, ""):
+    sys.path.insert(0, str(ROOT))
+
+from src.Classification.booking import NUMERICAL, CATEGORICAL, FEATURES, split, SEED
+from src.PreProcessing import make_preprocessor
+
+OUT = ROOT / "outputs/classification"
+ART = ROOT / "artifacts"
 
 
 def make_pipeline(**dynamic_params):
@@ -42,6 +45,7 @@ def make_pipeline(**dynamic_params):
         ("preprocessor", make_preprocessor(NUMERICAL, CATEGORICAL)),
         ("classifier", XGBClassifier(**params)),
     ])
+
 
 def evaluate_model(model, x_test, y_test, name, save_figures=True):
     y_pred = model.predict(x_test)
@@ -103,56 +107,71 @@ def trial_parameters(trial):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     ART.mkdir(parents=True, exist_ok=True)
-    train, val, test = split(pd.read_csv(ROOT / "data/H2.csv"))
-    x, y = train[FEATURES], train.IsCanceled
-    folds = []
-    # The trials vary only the estimator. Fit each encoder on its own training fold once.
-    for tr, va in StratifiedKFold(5, shuffle=True, random_state=SEED).split(x, y):
-        prep = make_preprocessor(NUMERICAL, CATEGORICAL)
-        folds.append((prep.fit_transform(x.iloc[tr]), y.iloc[tr],
-                      prep.transform(x.iloc[va]), y.iloc[va]))
+    df = pd.read_csv(ROOT / "data/H2.csv")
+    train, val, test = split(df)
+    x_train, y_train = train[FEATURES], train["IsCanceled"]
+    x_val, y_val = val[FEATURES], val["IsCanceled"]
+    x_test, y_test = test[FEATURES], test["IsCanceled"]
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
 
-    def fold_auc(params, a, b, c, d):
-        model = make_pipeline(**params)["classifier"].fit(a, b)
-        return roc_auc_score(d, model.predict_proba(c)[:, 1])
+    # Evaluate the full pipeline so each fold learns its own preprocessing.
+    # Run the five folds in parallel, with one worker per XGBoost model.
+    xgb_untuned = make_pipeline(n_estimators=300, learning_rate=0.1, max_depth=6)
+    untuned_cv = cross_val_score(
+        xgb_untuned, x_train, y_train, cv=cv, scoring="roc_auc", n_jobs=5, error_score="raise"
+    )
 
-    def scores(params):
-        return joblib.Parallel(n_jobs=5, prefer="threads")(
-            joblib.delayed(fold_auc)(params, *fold) for fold in folds)
-
+    # Tune on training folds only.
     def objective(trial):
-        values = scores(trial_parameters(trial))
-        trial.set_user_attr("fold_auc", values)
-        return float(np.mean(values))
+        model = make_pipeline(**trial_parameters(trial))
+        scores = cross_val_score(
+            model, x_train, y_train, cv=cv, scoring="roc_auc", n_jobs=5, error_score="raise"
+        )
+        trial.set_user_attr("fold_auc", scores.tolist())
+        return scores.mean()
 
-    baseline = dict(n_estimators=300, learning_rate=0.1, max_depth=6)
-    base_cv = scores(baseline)
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=SEED))
     start = perf_counter()
     study.optimize(objective, n_trials=40)
     duration = perf_counter() - start
+    print(f"Best CV ROC-AUC: {study.best_value:.4f}")
+    print(f"Best params: {study.best_params}")
+
     study.trials_dataframe().to_csv(OUT / "xgb_trials.csv", index=False)
-    best_cv = study.best_trial.user_attrs["fold_auc"]
-    meta = dict(best_params=study.best_params, best_cv_roc_auc=study.best_value,
-                n_trials=len(study.trials), search_seconds=duration,
-                untuned_cv_roc_auc_mean=float(np.mean(base_cv)),
-                untuned_cv_roc_auc_std=float(np.std(base_cv)))
-    records = []
-    for variant, params, values in [("untuned", baseline, base_cv),
-                                     ("tuned", study.best_params, best_cv)]:
-        start = perf_counter()
-        model = make_pipeline(**params).fit(x, y)
-        seconds = perf_counter() - start
-        joblib.dump(model, ART / f"xgb_{variant}_pipeline.joblib")
-        metrics = evaluate_model(model, test[FEATURES], test.IsCanceled, f"xgb_{variant}")
-        metrics.update(fit_seconds=seconds, validation_auc=roc_auc_score(
-            val.IsCanceled, model.predict_proba(val[FEATURES])[:, 1]))
-        (OUT / f"xgb_{variant}_metrics.json").write_text(json.dumps(metrics, indent=2))
-        records.append({"Model": f"XGBoost ({variant})", **metrics,
-                        "CV ROC-AUC mean": np.mean(values), "CV ROC-AUC std": np.std(values)})
+    meta = {
+        "best_params": study.best_params,
+        "best_cv_roc_auc": study.best_value,
+        "n_trials": len(study.trials),
+        "search_seconds": duration,
+        "untuned_cv_roc_auc_mean": float(untuned_cv.mean()),
+        "untuned_cv_roc_auc_std": float(untuned_cv.std()),
+    }
     (OUT / "xgb_tuning_meta.json").write_text(json.dumps(meta, indent=2))
-    pd.DataFrame(records).to_csv(OUT / "xgb_comparison.csv", index=False)
-    print(records)
+
+    # Fit both models on the training split and save the pipelines for the GUI.
+    xgb_tuned = make_pipeline(**study.best_params)
+    tuned_cv = study.best_trial.user_attrs["fold_auc"]
+    comparison = []
+    for name, model, scores in [("untuned", xgb_untuned, untuned_cv), ("tuned", xgb_tuned, tuned_cv)]:
+        start = perf_counter()
+        model.fit(x_train, y_train)
+        seconds = perf_counter() - start
+        joblib.dump(model, ART / f"xgb_{name}_pipeline.joblib")
+
+        metrics = evaluate_model(model, x_test, y_test, f"xgb_{name}")
+        metrics["fit_seconds"] = seconds
+        metrics["validation_auc"] = roc_auc_score(y_val, model.predict_proba(x_val)[:, 1])
+        (OUT / f"xgb_{name}_metrics.json").write_text(json.dumps(metrics, indent=2))
+        comparison.append({
+            "Model": f"XGBoost ({name})",
+            **metrics,
+            "CV ROC-AUC mean": np.mean(scores),
+            "CV ROC-AUC std": np.std(scores),
+        })
+
+    table = pd.DataFrame(comparison)
+    table.to_csv(OUT / "xgb_comparison.csv", index=False)
+    print(table.round(4))
 
 
 if __name__ == "__main__":
