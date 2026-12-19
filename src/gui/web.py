@@ -1,0 +1,155 @@
+"""Local, read-only web interface for H2 results and booking predictions."""
+import calendar
+from datetime import date
+import math
+
+import joblib
+import pandas as pd
+from flask import Flask, abort, jsonify, render_template, request, send_file
+
+from .models import DATA, OUT, XGB, RF_REPORT, ADR_PATH, CANCEL_PATH, read
+
+AGG = OUT / "agglomerative"
+CATEGORIES = ["Meal", "Country", "MarketSegment", "DistributionChannel", "ReservedRoomType",
+              "DepositType", "Agent", "Company"]
+LIMITS = dict(LeadTime=629, StaysInWeekendNights=16, StaysInWeekNights=41, Adults=4,
+              Children=3, Babies=10, IsRepeatedGuest=1, PreviousCancellations=21,
+              PreviousBookingsNotCanceled=72, RequiredCarParkingSpaces=3,
+              TotalOfSpecialRequests=5, ADR=5400)
+SEGMENTS = [
+    "Online stays · room A", "Advance, non-refundable", "Agency party bookings",
+    "Direct bookings", "Short corporate stays", "Online self-catering",
+    "Families with children", "Frequent returning guests", "Online stays · room D",
+    "Long-lead half-board parties",
+]
+
+def fields(values, categories):
+    arrival = date.fromisoformat(str(values.get("arrival", "")))
+    if not date(2015, 7, 1) <= arrival <= date(2017, 8, 31):
+        raise ValueError("Choose a date in the H2 study period.")
+    # H2 counts Sunday-based weeks, including a partial first week.
+    week = 1 + ((arrival.timetuple().tm_yday-1) + (date(arrival.year, 1, 1).weekday()+1)%7)//7
+    row = dict(ArrivalDateYear=arrival.year, ArrivalDateMonth=calendar.month_name[arrival.month],
+               ArrivalDateDayOfMonth=arrival.day, ArrivalDateWeekNumber=week)
+    for key, limit in LIMITS.items():
+        value = float(values[key])
+        if not 0 <= value <= limit or (key != "ADR" and not value.is_integer()):
+            raise ValueError(f"Check {key}. Expected a value from 0 to {limit}.")
+        row[key] = value if key == "ADR" else int(value)
+    if row["Adults"] + row["Children"] + row["Babies"] < 1:
+        raise ValueError("Include at least one guest.")
+    if row["StaysInWeekendNights"] + row["StaysInWeekNights"] < 1:
+        raise ValueError("Include at least one night.")
+    for key in CATEGORIES:
+        # The classifier learned the original padded H2 strings.
+        row[key] = categories[key][values[key]]
+    return row
+
+
+def predict(row, forest, classifier):
+    # Both current team pipelines expect the original CSV values and padding.
+    rate = float(forest.predict(pd.DataFrame([row])[forest.feature_names_in_])[0])
+    x = pd.DataFrame([row])[classifier.feature_names_in_]
+    risk = float(classifier.predict_proba(x)[0, 1])
+    if not math.isfinite(rate) or not 0 <= risk <= 1:
+        raise ValueError("The model returned an invalid result.")
+    return dict(rate=round(rate, 2), risk=risk, canceled=risk >= .5)
+
+
+def create_app():
+    app = Flask(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=16384, TRUSTED_HOSTS=["localhost", "127.0.0.1"])
+    ready = ADR_PATH.is_file() and CANCEL_PATH.is_file()
+    if ready:
+        forest, classifier = joblib.load(ADR_PATH), joblib.load(CANCEL_PATH)
+    df = pd.read_csv(DATA)
+    categories = {k: {v.strip(): v for v in df[k].dropna().unique()} for k in CATEGORIES}
+    categories["Country"]["Unknown"] = float("nan")
+    options = {k: sorted(v, key=lambda x: (x != "NULL",len(x),x)) for k,v in categories.items()}
+    dt = pd.to_datetime(dict(year=df.ArrivalDateYear, day=df.ArrivalDateDayOfMonth,
+                             month=df.ArrivalDateMonth.map({m:i for i,m in enumerate(calendar.month_name)})))
+    df["month"] = dt.dt.strftime("%Y-%m")
+    df["nights"] = df.StaysInWeekNights + df.StaysInWeekendNights
+    rf_report = read(RF_REPORT)
+    xgb_report = {k: read(XGB/f"xgb_{k}_metrics.json") for k in ["untuned","tuned"]}
+    agg = pd.read_csv(AGG/"summary.csv").to_dict("records")
+    profiles = pd.read_csv(AGG/"profiles.csv").query("model == 'Tuned'").to_dict("records")
+    selected = next(row for row in agg if row["model"] == "Tuned")
+    moves = pd.read_csv(AGG/"refinement/assignments.csv").query("Cut != Refined")
+    example = moves.iloc[0].to_dict() if not moves.empty else None
+    grid = pd.read_csv(AGG/"final_grid.csv").to_dict("records")
+    figures = {"selection": AGG/"selection.png", "tree": AGG/"dendrogram_pca.png", "stability": AGG/"comparison.png",
+               "lr_roc": XGB/"logistic_roc.png", "lr_matrix": XGB/"logistic_confusion.png",
+               "roc": XGB/"xgb_tuned_roc_curve.png", "matrix": XGB/"xgb_tuned_confusion_matrix.png"}
+
+    @app.context_processor
+    def context():
+        return dict(ready=ready, count=len(df), rf=rf_report, xgb=xgb_report)
+
+    @app.get("/")
+    def booking():
+        samples = {44747:"Online stay", 865:"Family stay", 23969:"Advance booking", 57682:"Party booking"}
+        try:
+            idx = int(request.args.get("row",44747))
+            if not 0 <= idx < len(df):
+                raise ValueError
+        except ValueError:
+            abort(400, "Use an H2 row number from 0 to 79329.")
+        defaults = {k: str(df.at[idx,k]).strip() for k in CATEGORIES}
+        if pd.isna(df.at[idx,"Country"]):
+            defaults["Country"] = "Unknown"
+        defaults.update({k: df.at[idx,k] if k=="ADR" else int(df.at[idx,k])
+                         for k in LIMITS if pd.notna(df.at[idx,k])})
+        defaults.setdefault("Children",0)
+        defaults["arrival"] = dt.iloc[idx].date().isoformat()
+        samples.setdefault(idx,"Custom sample")
+        return render_template("booking.html", options=options, defaults=defaults,
+                               limits=LIMITS, samples=samples, idx=idx)
+
+    @app.post("/predict")
+    def forecast():
+        if not ready:
+            return jsonify(error="Run python -m src.gui prepare, then restart the app."),503
+        try:
+            row = fields(request.form, categories)
+        except (ValueError, KeyError, TypeError, OverflowError) as exc:
+            return jsonify(error=str(exc) if isinstance(exc, ValueError) else "Check the booking fields."),400
+        return jsonify(predict(row, forest, classifier))
+
+    @app.get("/data")
+    def explore():
+        segment = request.args.get("segment","")
+        if segment and segment not in options["MarketSegment"]:
+            abort(400)
+        data = df[df.MarketSegment == segment] if segment else df
+        by_month = data.groupby("month").IsCanceled.agg(["size","sum"])
+        top = data.MarketSegment.value_counts() if not segment else data.Meal.str.strip().value_counts()
+        return render_template("data.html", data=data, monthly=by_month, top=top,
+                               segment=segment, markets=options["MarketSegment"])
+
+    @app.get("/models")
+    def models():
+        cancellation_tree = pd.read_csv(XGB/"decision_tree_metrics.csv")
+        tree_columns = ["Model", "Accuracy", "Precision", "Recall", "F1", "ROC-AUC"]
+        return render_template("models.html",
+                               linear=read(OUT/"regression/linear_regression_results.json"),
+                               tree=read(OUT/"regression/decision_tree_results.json"),
+                               mixtures=pd.read_csv(OUT/"clustering/gmm_comparison.csv").to_dict("records"),
+                               cancellation_tree=cancellation_tree[tree_columns].values.tolist(),
+                               logistic=pd.read_csv(XGB/"logistic_regression_metrics.csv").to_dict("records"),
+                               lr_meta=read(XGB/"logistic_experiment.json"),
+                               xmeta=read(XGB/"xgb_tuning_meta.json"),
+                               agg=agg, grid=grid, selected=selected)
+
+    @app.get("/segments")
+    def segments():
+        return render_template("segments.html", profiles=profiles, names=SEGMENTS, selected=selected,
+                               sample_count=sum(row["count"] for row in profiles), example=example)
+
+    @app.get("/figure/<name>")
+    def figure(name):
+        if name not in figures:
+            abort(404)
+        return send_file(figures[name])
+
+    return app

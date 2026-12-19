@@ -22,8 +22,8 @@ SOURCE = ROOT/'data'/'H2.csv'
 # Same exclusions as src/Clustering/gmm_tuned.py. Importing that script would run GMM.
 DROP = ['IsCanceled','Hotel','ReservationStatus','ReservationStatusDate','Agent',
         'Country','Company','ADR','AssignedRoomType','ArrivalDateYear']
-LINKS = ['ward','single','complete','average']
-GRID = {'cluster__linkage':LINKS,'cluster__n_clusters':list(range(2,9))}
+# Fix the minimum-variance linkage, tune only the number of groups.
+GRID = {'cluster__n_clusters': list(range(2, 16))}
 
 
 def features(raw):
@@ -87,6 +87,31 @@ class Hierarchy(AgglomerativeClustering):
         return attach(self.training_,self.labels_,X,self.linkage)
 
 
+def reassign(X, labels):
+    """Freeze all original means and reassign simultaneously, with no iteration."""
+    ids = np.unique(labels)
+    means = np.stack([X[labels == j].mean(axis=0) for j in ids])
+    distances = cdist(X, means)
+    if not np.isfinite(distances).all():
+        raise ValueError('Non-finite distances to cluster means')
+    new = ids[distances.argmin(axis=1)]
+    if not np.array_equal(np.unique(new), ids):
+        raise ValueError('One-pass reassignment left an empty group')
+    return new, distances
+
+
+class RefinedWard(Hierarchy):
+    """Keep the exact hierarchy and apply one simultaneous pass after the cut."""
+
+    def fit(self, X, y=None):
+        if self.linkage != "ward":
+            raise ValueError("The refined Ward pipeline requires Ward linkage")
+        super().fit(X)
+        self.cut_labels_ = self.labels_.copy()
+        self.labels_, _ = reassign(self.training_, self.cut_labels_)
+        return self
+
+
 class CheckedPipeline(Pipeline):
     """Check the team PCA projection independently when running on Apple BLAS."""
     def fit(self,X,y=None,**params):
@@ -120,6 +145,8 @@ def pipeline(frame,params=None,memory=None):
     pre = make_preprocessor(num,cat)
     # Same numeric values as calling toarray() in the team's tuned GMM.
     pre.set_params(sparse_threshold=0)
-    tree = Hierarchy(compute_distances=True,compute_full_tree=True,memory=memory,**(params or {}))
+    options = dict(params or {})
+    estimator = RefinedWard if options.pop("refine", False) else Hierarchy
+    tree = estimator(compute_distances=True, compute_full_tree=True, memory=memory, **options)
     return CheckedPipeline([('preprocessor',pre),('scaler',StandardScaler()),
                      ('pca',PCA(n_components=10,random_state=42)),('cluster',tree)])

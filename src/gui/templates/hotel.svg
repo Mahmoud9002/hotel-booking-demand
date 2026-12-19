@@ -1,0 +1,24 @@
+<svg viewBox="0 0 460 150" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+ <pattern id="windows" width="17" height="22" patternUnits="userSpaceOnUse" x="1" y="7">
+  <path d="M5 17V5h7v12zM3 18h11M8.5 6v11" stroke="#bfd4c6" stroke-width="1" fill="none"/>
+ </pattern>
+ <g id="wing" stroke="#d8e1ce" stroke-width="1.15" fill="#124a50">
+  <path d="M81 145V68h111v77M77 68h116v-4H77zM85 64l9-15h93l6 15M86 118h106v4H86z"/>
+  <path d="M87 71h100v46H87z" fill="url(#windows)" stroke="none"/>
+  <path d="M92 145v-11q0-14 14 0v11m7 0v-11q0-14 14 0v11m7 0v-11q0-14 14 0v11m7 0v-11q0-14 14 0v11M105 64V53h10v11m31 0V53h10v11M95 49h92"/>
+ </g>
+ <g id="tree" stroke="#94bcb0" stroke-width="1.2" fill="#124a50"><path d="M0 140q-15 0-10-25Q-5 90 0 85q5 5 10 30 5 25-10 25zM0 106v39m-6-24 6 6 6-9m-12 12 6 5"/></g>
+</defs>
+<circle cx="349" cy="58" r="37" fill="#f0b873"/>
+<g fill="none" stroke="#689693" stroke-width="1.1"><path d="M0 120h18V99h18V84h13v36h9V81h18v29h7m296-8h18V79h15v33h8V88h23v23h17M0 145h460M0 139h45m373-8h42M42 50h49m-30-7h54m175 5h51m-18 6h40m3-12h46"/><path d="M124 26q6 0 9 5 3-5 9-5m7-8q4 0 6 4 3-4 7-4"/></g>
+<use href="#wing"/><use href="#wing" transform="translate(460 0) scale(-1 1)"/>
+<g fill="#124a50" stroke="#e9e5cc" stroke-width="1.35">
+<path d="M181 145V47h98v98M176 47h108v-5H176zM185 42l45-19 45 19zM193 42l37-13 37 13M230 23V5l18 5-18 6"/>
+<path d="M188 49v95m84-95v95M182 115h96M180 110h100v5H180zM199 145v-24m62 24v-24M215 145v-12a15 15 0 0 1 30 0v12m-15-27v27m-15-12h30M205 146h50"/>
+<path d="M195 77h70v30h-70z" stroke="none" fill="url(#windows)"/>
+<path d="M188 76h84M188 53h84" stroke="#f0b873"/>
+</g>
+<text x="230" y="69" font-family="Georgia,serif" font-size="13" letter-spacing="3" fill="#f6cb8c" text-anchor="middle">HOTEL</text>
+<use href="#tree" x="74"/><use href="#tree" x="49" y="6"/><use href="#tree" x="386"/><use href="#tree" x="407" y="5"/>
+</svg>

@@ -1,5 +1,39 @@
 # CSE382 — Hotel Booking Demand Prediction
 
+## Run the booking GUI
+
+From the repository root in a Python 3.12 virtual environment, run the following.
+
+```bash
+python -m pip install -r requirements-gui.txt
+python -m src.gui prepare
+python -m src.gui check
+python -m src.gui
+```
+
+Open [City Hotel](http://127.0.0.1:5082/) to change a booking, see live rate and cancellation estimates, and inspect the dataset, tuning results and cluster profiles. Preparation only builds missing pipelines. See the [GUI guide](GUI.md) for the local demo.
+
+## Reproduce Ward clustering
+
+The [Ward analysis](AGGLOMERATIVE.md) compares the two-group baseline, the previous seven groups and the selected ten groups. GridSearchCV evaluates a single reassignment at each cut from 2 through 15. The GUI reads the committed results directly.
+
+```bash
+python -m src.Clustering.agglomerative train
+python -m src.Clustering.agglomerative trace --row 57682
+python -m unittest discover -s tests -p 'test_agglomerative.py' -v
+```
+
+## Reproduce Logistic Regression
+
+After installing the dependencies above, run the baseline and tuned experiments on original, PCA and LDA features.
+
+```bash
+python -m src.Classification.logistic_regression
+python -m unittest discover -s tests -p 'test_logistic_regression.py' -v
+```
+
+See the [results and leakage audit](LOGISTIC_REGRESSION.md) or open **Models** in the GUI. The live forecast uses the team's tuned XGBoost classifier.
+
 ## 1. Project Overview
 
 This project develops an end-to-end machine learning system using the City Hotel (H2) booking dataset. The project explores hotel booking data and applies machine learning to regression, classification, and clustering tasks.

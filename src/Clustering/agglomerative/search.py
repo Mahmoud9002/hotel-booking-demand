@@ -33,40 +33,32 @@ def score(pipe,X,y=None):
         labels = model.attach(Z)
         lo,hi = shares(labels,model.n_clusters)
         tlo,thi = shares(model.labels_,model.n_clusters)
-        occupied = len(np.unique(labels))==model.n_clusters
-        value = silhouette_score(squareform(pdist(Z)),labels,metric='precomputed') if occupied else -2.
-    if not np.isfinite(value):
-        raise FloatingPointError('Non-finite validation score')
-    return dict(sil=value,warning=float(bool(caught or pipe.numeric_warnings_)),occupied=float(occupied),low=min(lo,tlo), high=max(hi,thi),
-                balanced=float(min(lo,tlo)>=.01 and max(hi,thi)<=.90))
-
-
-def select(results):
-    # Pilot screening rule. A score of -2 marks a missing validation group.
-    eligible = np.flatnonzero(results['mean_test_balanced']==1)
-    if not len(eligible):
-        raise ValueError('No candidate passed the predeclared group-size checks in every fold')
-    return int(eligible[np.argmax(results['mean_test_sil'][eligible])])
+        sil = (silhouette_score(squareform(pdist(Z)), labels, metric="precomputed")
+               if 1 < np.unique(labels).size < len(Z) else np.nan)
+    # Size summaries are diagnostics only. Silhouette is undefined for a single label.
+    return dict(sil=sil, warning=float(bool(caught or pipe.numeric_warnings_)),
+                low=min(lo,tlo), high=max(hi,thi))
 
 
 def search(frame,groups,stage):
     start = perf_counter()
     workers = int(os.getenv('AGG_JOBS','3'))
     with TemporaryDirectory(prefix='h2-hierarchy-') as cache:
-        grid = GridSearchCV(pipeline(frame,memory=cache),GRID,scoring=score,
-                            cv=folds(groups,5),refit=select,n_jobs=workers,
+        grid = GridSearchCV(pipeline(frame, {"refine": True}, memory=cache),GRID,scoring=score,
+                            cv=folds(groups,5),refit="sil",n_jobs=workers,
                             pre_dispatch=workers,error_score='raise')
         with joblib.parallel_config(backend='loky',inner_max_num_threads=1):
             grid.fit(frame)
         results = grid.cv_results_
     table = pd.DataFrame(results['params']).rename(columns=lambda c:c.replace('cluster__',''))
+    table["linkage"] = "ward"
     for i in range(5):
-        marks = results[f'split{i}_test_sil']
-        table[f'fold{i+1}'] = np.where(marks==-2.,np.nan,marks)
-    table['checked_projection_warnings'] = np.rint(results['mean_test_warning']*5).astype(int)
-    table['occupied_folds'] = np.rint(results['mean_test_occupied']*5).astype(int)
-    table['balanced_folds'] = np.rint(results['mean_test_balanced']*5).astype(int)
-    table['mean_silhouette'] = np.where(table.occupied_folds==5,results['mean_test_sil'],np.nan)
+        table[f"fold{i+1}"] = results[f"split{i}_test_sil"]
+    table["checked_projection_warnings"] = np.rint(results["mean_test_warning"]*5).astype(int)
+    table["mean_silhouette"] = results["mean_test_sil"]
+    table["sd_silhouette"] = results["std_test_sil"]
+    if not np.isfinite(grid.best_score_):
+        raise ValueError("No cluster count produced a defined mean silhouette")
     table['smallest_share'] = np.min([results[f'split{i}_test_low'] for i in range(5)],axis=0)
     table['largest_share'] = np.max([results[f'split{i}_test_high'] for i in range(5)],axis=0)
     table['mean_fit_seconds'] = results['mean_fit_time']
@@ -74,7 +66,7 @@ def search(frame,groups,stage):
     table.to_csv(OUT/f'{stage}_grid.csv',index=False)
     row = table.loc[grid.best_index_]
     result = dict(stage=stage,n_clusters=int(row.n_clusters),linkage=row.linkage,
-                  mean_silhouette=float(row.mean_silhouette),eligible=int((table.balanced_folds==5).sum()),
+                  mean_silhouette=float(row.mean_silhouette),refine=True,
                   train_rows=len(frame),elapsed_seconds=perf_counter()-start)
     print(result,flush=True)
     return result

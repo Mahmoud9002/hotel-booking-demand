@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · City Hotel</title>
+  <link rel="stylesheet" href="/static/site.css">
+  <script defer src="/static/site.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="/"><svg width="37" height="38" viewBox="0 0 38 38" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M2 33h34M5 32V14l7-4v22m14 0V10l7 4v18M12 12V6l7-4 7 4v6M16 33v-9a3 3 0 0 1 6 0v9M16 9v4m6-4v4m-6 2v3m6-3v3M8 18v3m22-3v3M8 24v3m22-3v3"/></g></svg>City Hotel</a>
+  <nav aria-label="Main">
+  {% for slug,label in [('booking','Forecast'),('explore','Dataset'),('models','Models'),('segments','Segments')] %}
+   <a href="{{url_for(slug)}}" {% if request.endpoint==slug %}aria-current="page"{% endif %}>{{label}}</a>
+  {% endfor %}
+  </nav>
+  <a class="status {{'on' if ready}}" href="/models">{{'Models loaded' if ready else 'Setup needed'}}</a>
+</div></header>
+<main>{% block body %}{% endblock %}</main>
+<footer>City Hotel · H2 <span>{{'{:,}'.format(count)}} bookings &nbsp; / &nbsp; July 2015 – August 2017</span></footer>
+</body></html>

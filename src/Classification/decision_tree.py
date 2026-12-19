@@ -1,4 +1,5 @@
-
+import sys
+from pathlib import Path
 import pandas as pd
 import joblib
 from sklearn.inspection import permutation_importance
@@ -26,14 +27,17 @@ from sklearn.metrics import (
     confusion_matrix,
     classification_report
 )
-
-from PreProcessing import make_preprocessor
 # ==========================================
 # 1. Load Dataset
 # ==========================================
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_PATH = BASE_DIR / "data" / "H2.csv"
+
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from src.PreProcessing import make_preprocessor
 
 df = pd.read_csv(DATA_PATH)
 
@@ -293,7 +297,7 @@ print("CV F1 Improvement:",
 )
 
 
-ARTIFACTS_DIR = BASE_DIR / "artifacts"
+ARTIFACTS_DIR = BASE_DIR / "artifacts/classification"
 
 ARTIFACTS_DIR.mkdir(
     parents=True,
@@ -315,7 +319,7 @@ joblib.dump(
     ARTIFACTS_DIR / "decision_tree_tuned.joblib"
 )
 
-OUTPUTS_DIR = BASE_DIR / "outputs"
+OUTPUTS_DIR = BASE_DIR / "outputs/classification"
 
 OUTPUTS_DIR.mkdir(
     parents=True,

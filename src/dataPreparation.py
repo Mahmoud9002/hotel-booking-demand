@@ -9,8 +9,8 @@ print(df.head())
 
 df.info()
 df.describe().T[['min', 'max', 'mean', 'std']]
-print(df.describe(df.head()))
-"""
+print(df.describe())
+
 
 card_table = pd.DataFrame({
     "Column": df.columns,
@@ -53,5 +53,5 @@ for column in numeric_columns:
     print("Lower bound:", lower_bound)
     print("Upper bound:", upper_bound)
     print("Number of potential outliers:", len(outliers))
-"""
+
 

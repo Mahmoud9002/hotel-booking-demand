@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Segments{% endblock %}
+{% block body %}
+<div class="heading"><div><h1>Booking segments</h1><p>Ward linkage and one reassignment grouped {{'{:,}'.format(sample_count)}} sampled bookings into {{selected.k}} segments using ten PCA components.</p></div></div>
+<section class="paper block"><h2>Who books a stay?</h2><p>Open a group to inspect its profile. Names describe common patterns after reassignment. Each bar shows a share of the sample.</p>
+{% for p in profiles %}
+<details class="profile" {{'open' if loop.first}}><summary><span>{{p.group}} &nbsp; {{names[p.group] | default("Booking group")}}</span><i><b style="width:{{100*p.share}}%"></b></i><span>{{'{:,}'.format(p.count)}} · {{'%.1f'|format(p.share*100)}}%</span></summary>
+<p>Median booking lead of {{'%g'|format(p.lead_median)}} days, {{'%g'|format(p.nights_median)}} night{{'s' if p.nights_median!=1}} and {{'%g'|format(p.adults_median)}} adult{{'s' if p.adults_median!=1}}.</p>
+<div class="facts">{% for label,x in [(p.MarketSegment,p.MarketSegment_share),(p.DepositType,p.DepositType_share),('Meal ' ~ p.Meal,p.Meal_share),('Room ' ~ p.ReservedRoomType,p.ReservedRoomType_share),('Children or babies',p.with_children_or_babies),('Repeat guests',p.repeat_guest_share),(p.CustomerType,p.CustomerType_share)] %}<span>{{label}} <b>{{'%.1f'|format(x*100)}}%</b></span>{% endfor %}</div>
+</details>{% endfor %}</section>
+<section class="paper block"><h2>How the groups changed</h2>
+<p>After cutting the tree, we calculated the mean of each group. Each booking moved once to its nearest original mean. This changed the group assignments of <strong>{{selected.changed}} bookings</strong>.</p>
+{% if example %}<p>H2 row {{example.source_row|int}} moved from group {{example.Cut|int}} to group {{example.Refined|int}}. Its distance to the old mean was {{'%.3f'|format(example.distance_original)}} and its distance to the nearest mean was {{'%.3f'|format(example.distance_nearest)}}.</p>
+<a class="link" href="/?row={{example.source_row|int}}">Open this booking in Forecast</a>{% endif %}
+</section>
+<section class="paper block"><h2>Dendrogram and PCA</h2>
+<p>The dashed lines mark the two tree cuts before reassignment. The lower PCA plot shows final memberships after the pass. Select the image to enlarge it.</p>
+<a href="/figure/tree" target="_blank" rel="noopener"><img src="/figure/tree" alt="Baseline and tuned Ward dendrograms alongside PCA views of the final groups"></a>
+<details><summary>Validation and stability plots</summary><img loading="lazy" src="/figure/stability" alt="Validation scores and stability for the baseline and refined Ward models"></details>
+<a class="link more" href="/models#ward-results">Compare Ward results</a>
+</section>
+{% endblock %}

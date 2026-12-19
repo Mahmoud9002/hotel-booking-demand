@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Booking forecast{% endblock %}
+{% macro field(k,label,unit='') %}
+<label>{{label}}
+{% if k in options %}<select name="{{k}}" required>
+{% for value in options[k] %}<option value="{{value}}" {{'selected' if defaults[k]==value}}>{{{'BB':'Bed & breakfast','SC':'Self-catering','FB':'Full board','HB':'Half board','NULL':'None','Non Refund':'Non-refundable'}.get(value,value)}}</option>{% endfor %}
+</select>
+{% elif k=='arrival' %}<input type="date" name="arrival" required min="2015-07-01" max="2017-08-31" value="{{defaults[k]}}">
+{% elif k=='IsRepeatedGuest' %}<select name="{{k}}"><option value="0">No</option><option value="1" {{'selected' if defaults[k]}}>Yes</option></select>
+{% else %}<span class="inputbox"><input name="{{k}}" type="number" value="{{defaults[k]}}" required min="0" max="{{limits[k]}}" step="{{'0.01' if k=='ADR' else '1'}}">{% if unit %}<small>{{unit}}</small>{% endif %}</span>
+{% endif %}</label>
+{% endmacro %}
+{% block body %}
+<div class="heading"><div><h1>Booking forecast</h1><p>Estimate the nightly rate and cancellation risk for a City Hotel stay.</p></div>
+<label class="sample">Start from a booking
+<select id="sample">{% for i,name in samples.items() %}<option value="{{i}}" {{'selected' if idx==i}}>{{name}} · #{{i}}</option>{% endfor %}</select></label></div>
+<div class="forecast">
+<form id="booking" class="paper" action="/predict" method="post">
+<div class="line"><h2>Stay details</h2><button type="reset" class="link">Reset</button></div>
+<div class="fields">
+{{field('arrival','Arrival date')}}{{field('LeadTime','Booked ahead','days')}}{{field('ReservedRoomType','Room type')}}
+{{field('StaysInWeekNights','Week nights')}}{{field('StaysInWeekendNights','Weekend nights')}}{{field('Meal','Meal plan')}}
+{{field('Adults','Adults')}}{{field('Children','Children')}}{{field('Babies','Babies')}}
+</div>
+<hr><h2>Reservation</h2>
+<div class="fields">
+{{field('MarketSegment','Market segment')}}{{field('DepositType','Deposit')}}{{field('ADR','Quoted rate','€/night')}}
+</div>
+<p class="note">The cancellation model uses the quote. The rate model estimates a price independently.</p>
+<details id="more"><summary>More booking details</summary>
+<div class="fields">
+{{field('Country','Country code')}}{{field('DistributionChannel','Channel')}}
+{{field('Agent','Agent')}}{{field('Company','Company')}}{{field('IsRepeatedGuest','Repeat guest')}}
+{{field('PreviousCancellations','Past cancellations')}}{{field('PreviousBookingsNotCanceled','Past kept bookings')}}
+{{field('RequiredCarParkingSpaces','Parking spaces')}}{{field('TotalOfSpecialRequests','Special requests')}}
+</div></details>
+<button class="primary" type="submit" {{'disabled' if not ready}}>Run forecast <span aria-hidden="true">→</span></button>
+<div role="alert" id="error"></div>
+</form>
+<aside>
+<section class="ticket" aria-live="polite">
+<div class="scene">{% include 'hotel.svg' %}</div>
+<div class="result">
+<div class="line"><h2>Stay estimate</h2><span id="nights"></span></div>
+{% if ready %}
+<div id="figures" hidden>
+<div class="metric">Average daily rate</div>
+<strong id="rate"></strong><span class="per"> / night</span>
+<p id="total"></p>
+<div class="tear"></div>
+<div class="metric">Cancellation risk</div>
+<div class="line"><strong id="risk"></strong><span id="decision"></span></div>
+<div class="gauge"><div id="fill"></div></div>
+<div class="scale"><span>0%</span><span>50% cutoff</span><span>100%</span></div>
+</div>
+<p id="state">Loading forecast…</p>
+{% else %}<p>Run <code>python -m src.gui prepare</code> from the project root, then restart the app.</p>{% endif %}
+</div>
+</section>
+<div class="source"><a href="/models">Random Forest &amp; XGBoost</a><span>H2 · #{{idx}}</span></div>
+{% if ready %}<button type="button" class="secondary" id="pin" disabled>Save for comparison</button>
+<div id="compare" class="paper" hidden></div>{% endif %}
+</aside></div>
+{% endblock %}

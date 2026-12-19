@@ -52,10 +52,10 @@ def main():
     elif args.action=='tutorial':
         tutorial()
     elif args.action=='profiles':
-        print(pd.read_csv(OUT/'profiles.csv').round(3).to_string(index=False))
+        print(pd.read_csv(OUT/'profiles.csv').query("model == 'Tuned'").round(3).to_string(index=False))
     elif args.action=='grid':
         grid = pd.read_csv(OUT/'final_grid.csv')
-        print(grid.sort_values(['balanced_folds','mean_silhouette'],ascending=False).round(4).to_string(index=False))
+        print(grid.sort_values('mean_silhouette',ascending=False).round(4).to_string(index=False))
     elif args.action=='booking':
         from .core import load
         data,_ = load()
