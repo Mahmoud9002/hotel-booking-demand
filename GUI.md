@@ -4,7 +4,7 @@ This Flask GUI runs on the local machine. The Forecast page calculates both a ni
 
 ## Setup
 
-Start in the root of the hotel-booking-demand repository with the data and output files from commit 29c7999. If using the GUI contribution ZIP, extract it into that root. Python 3.12 is the tested version.
+Start in the root of the hotel-booking-demand repository with the matching data and output files from the same checkout. Python 3.12 is the tested version.
 
 ```bash
 python3.12 -m venv .venv
@@ -26,7 +26,7 @@ Only the prepare command fits missing pipelines. It reuses the committed best se
 3. Compare the rate and risk changes. The expected direction and magnitude depend on the saved pipelines. Outputs can vary across library versions. These are model estimates. Editing one field does not establish a causal effect.
 4. Edit the quoted rate. The real quote is an input to the cancellation classifier only. The ADR estimate is independent of that field. To illustrate both classes, switch to H2 booking 23969. The classifier uses a 50% probability cutoff. Reset restores the selected example.
 5. Dataset filters by market segment and opens an H2 source row using its zero-based index. Results use the historical H2 arrival range, July 2015 through August 2017. Correct any zero-guest or zero-night record before requesting a forecast.
-6. Models shows the published baseline and tuned results, selected settings, confusion matrix, ROC curve and 28 clustering candidates. Segments shows Ward profiles, PCA, the dendrogram and the separate single reassignment experiment.
+6. Models shows the published baseline and tuned results, selected settings, confusion matrix, ROC curve and 28 clustering candidates. The [Logistic Regression comparison](LOGISTIC_REGRESSION.md) covers original, PCA and LDA features. Segments shows Ward profiles, PCA, the dendrogram and the separate single reassignment experiment.
 
 ## Model boundaries
 

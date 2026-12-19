@@ -32,9 +32,10 @@ class TestHotel(unittest.TestCase):
 
     def test_views(self):
         for page in ["/", "/?row=23969", "/models", "/data", "/data?segment=Direct",
-                     "/segments", "/figure/roc", "/figure/matrix", "/figure/stability", "/figure/tree"]:
+                     "/segments", "/figure/lr_matrix", "/figure/lr_roc", "/figure/roc", "/figure/matrix", "/figure/stability", "/figure/tree"]:
             with self.client.get(page) as response:
                 self.assertEqual(response.status_code,200,page)
+        self.assertIn(b"Logistic Regression", self.client.get("/models").data)
         self.assertEqual(self.client.get("/?row=999999").status_code,400)
         self.assertEqual(self.client.get("/figure/other").status_code,404)
 

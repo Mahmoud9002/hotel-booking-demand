@@ -42,4 +42,22 @@
 {% set g,h=mixtures %}{{table(['GMM','Components','Silhouette','Davies–Bouldin'],[
 ['Baseline',g.n_components,g.Silhouette,g.Davies_Bouldin],['Tuned',h.n_components,h.Silhouette,h.Davies_Bouldin]])}}</details>
 <a class="link more" href="/segments">Explore the seven segments</a></section>
+<section class="paper block">
+<h2>Cancellation · Logistic Regression</h2>
+<p>Five-fold cross-validation selected {{lr_meta.selected.replace('_', ' · ').title()}} for Logistic Regression. XGBoost scored higher and powers the live forecast.</p>
+<div class="scroll"><table>
+<thead><tr><th>Features</th><th>Variant</th><th>CV AUC</th><th>Validation AUC</th><th>Test AUC</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
+<tbody>{% for r in logistic %}<tr><td>{{r.view}}</td><td>{{r.variant}} {{'· Selected' if r.selected}}</td>
+{% for score in [r.cv_auc,r.validation_roc_auc,r.test_roc_auc,r.test_accuracy,r.test_precision,r.test_recall,r.test_f1] %}<td>{{'%.4f'|format(score)}}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table></div>
+<details><summary>GridSearchCV · 24 settings, 5 folds</summary>
+<p>PCA retained {{'%.2f'|format(lr_meta.pca_retained*100)}}% of variance in {{lr_meta.pca_components}} components. LDA used one axis for the two classes.</p>
+{% for r in logistic if r.variant=='Tuned' %}
+<p><strong>{{r.view}}</strong> · C = {{r.C}} · Class weighting {{r.weight}} · Train minus validation AUC {{'%.4f'|format(r.gap_auc)}}</p>
+{% endfor %}
+<p>Some bookings have identical inputs across splits. On the {{'{:,}'.format(lr_meta.n_test_unseen)}} test bookings with new profiles, the selected model scored {{'%.4f'|format((logistic|selectattr('selected')|first).unseen_auc)}} ROC-AUC.</p></details>
+<details><summary>Test confusion matrices and ROC curves</summary>
+<img loading="lazy" src="/figure/lr_matrix" alt="Actual versus predicted decisions for all six Logistic Regression models">
+<img loading="lazy" src="/figure/lr_roc" alt="Test ROC curves for original, PCA and LDA inputs"></details>
+</section>
 {% endblock %}

@@ -38,19 +38,11 @@ def prepare():
         joblib.dump(model, ADR_PATH, compress=3)
     if not CANCEL_PATH.exists():
         print("Rebuilding the team's saved XGBoost configuration", flush=True)
-        # The original script runs 40 Optuna trials on import. Mirror its input
-        # ordering here so preparing a demo never reopens the hyperparameter search.
-        num = ["LeadTime", "ArrivalDateYear", "ArrivalDateWeekNumber", "ArrivalDateDayOfMonth",
-               "StaysInWeekendNights", "StaysInWeekNights", "Adults", "Children", "Babies",
-               "PreviousCancellations", "PreviousBookingsNotCanceled", "ADR",
-               "RequiredCarParkingSpaces", "TotalOfSpecialRequests"]
-        cat = ["ArrivalDateMonth", "Meal", "Country", "MarketSegment", "DistributionChannel",
-               "IsRepeatedGuest", "ReservedRoomType", "DepositType", "Agent", "Company"]
-        df = pd.read_csv(DATA)
-        train, _ = train_test_split(df, test_size=.30, stratify=df.IsCanceled, random_state=42)
+        from src.Classification.booking import NUMERICAL, CATEGORICAL, FEATURES, split
+        train, _, _ = split(pd.read_csv(DATA))
         clf = XGBClassifier(tree_method="hist", eval_metric="logloss", random_state=42,
                             n_jobs=-1, **read(XGB / "xgb_tuning_meta.json")["best_params"])
-        model = Pipeline([("preprocessor", make_preprocessor(num, cat)), ("classifier", clf)])
-        model.fit(train[num+cat], train.IsCanceled)
+        model = Pipeline([("preprocessor", make_preprocessor(NUMERICAL, CATEGORICAL)), ("classifier", clf)])
+        model.fit(train[FEATURES], train.IsCanceled)
         joblib.dump(model, CANCEL_PATH, compress=3)
     print("Saved pipelines are ready. Run python -m src.gui")

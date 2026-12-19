@@ -74,6 +74,7 @@ def create_app():
     refined = pd.read_csv(AGG/"refinement/summary.csv").to_dict("records")
     grid = pd.read_csv(AGG/"final_grid.csv").to_dict("records")
     figures = {"tree": AGG/"dendrogram_pca.png", "stability": AGG/"comparison.png",
+               "lr_roc": XGB/"logistic_roc.png", "lr_matrix": XGB/"logistic_confusion.png",
                "roc": XGB/"xgb_tuned_roc_curve.png", "matrix": XGB/"xgb_tuned_confusion_matrix.png"}
 
     @app.context_processor
@@ -127,6 +128,8 @@ def create_app():
                                linear=read(OUT/"regression/linear_regression_results.json"),
                                tree=read(OUT/"regression/decision_tree_results.json"),
                                mixtures=pd.read_csv(OUT/"clustering/gmm_comparison.csv").to_dict("records"),
+                               logistic=pd.read_csv(XGB/"logistic_regression_metrics.csv").to_dict("records"),
+                               lr_meta=read(XGB/"logistic_experiment.json"),
                                xmeta=read(XGB/"xgb_tuning_meta.json"),
                                agg=agg, grid=grid)
 

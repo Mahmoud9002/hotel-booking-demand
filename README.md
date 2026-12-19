@@ -13,6 +13,17 @@ python -m src.gui
 
 Open [City Hotel](http://127.0.0.1:5082/) to change a booking, see live rate and cancellation estimates, and inspect the dataset, tuning results and cluster profiles. Preparation only builds missing pipelines. See the [GUI guide](GUI.md) for the local demo.
 
+## Reproduce Logistic Regression
+
+After installing the dependencies above, run the baseline and tuned experiments on original, PCA and LDA features.
+
+```bash
+python -m src.Classification.logistic_regression
+python -m unittest discover -s tests -p 'test_logistic_regression.py' -v
+```
+
+See the [results and leakage audit](LOGISTIC_REGRESSION.md) or open **Models** in the GUI. The live forecast uses the team's tuned XGBoost classifier.
+
 ## 1. Project Overview
 
 This project develops an end-to-end machine learning system using the City Hotel (H2) booking dataset. The project explores hotel booking data and applies machine learning to regression, classification, and clustering tasks.
