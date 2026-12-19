@@ -13,6 +13,16 @@ python -m src.gui
 
 Open [City Hotel](http://127.0.0.1:5082/) to change a booking, see live rate and cancellation estimates, and inspect the dataset, tuning results and cluster profiles. Preparation only builds missing pipelines. See the [GUI guide](GUI.md) for the local demo.
 
+## Reproduce Ward clustering
+
+The [Ward analysis](AGGLOMERATIVE.md) compares the two-group baseline, the previous seven groups and the selected ten groups. GridSearchCV evaluates a single reassignment at each cut from 2 through 15. The GUI reads the committed results directly.
+
+```bash
+python -m src.Clustering.agglomerative train
+python -m src.Clustering.agglomerative trace --row 57682
+python -m unittest discover -s tests -p 'test_agglomerative.py' -v
+```
+
 ## Reproduce Logistic Regression
 
 After installing the dependencies above, run the baseline and tuned experiments on original, PCA and LDA features.

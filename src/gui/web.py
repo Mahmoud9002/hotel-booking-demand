@@ -16,9 +16,12 @@ LIMITS = dict(LeadTime=629, StaysInWeekendNights=16, StaysInWeekNights=41, Adult
               Children=3, Babies=10, IsRepeatedGuest=1, PreviousCancellations=21,
               PreviousBookingsNotCanceled=72, RequiredCarParkingSpaces=3,
               TotalOfSpecialRequests=5, ADR=5400)
-SEGMENTS = ["Short corporate stays", "Online with breakfast", "Agency and party bookings",
-            "Direct bookings", "Advance, non-refundable", "Online self-catering", "Family stays"]
-
+SEGMENTS = [
+    "Online stays · room A", "Advance, non-refundable", "Agency party bookings",
+    "Direct bookings", "Short corporate stays", "Online self-catering",
+    "Families with children", "Frequent returning guests", "Online stays · room D",
+    "Long-lead half-board parties",
+]
 
 def fields(values, categories):
     arrival = date.fromisoformat(str(values.get("arrival", "")))
@@ -70,10 +73,12 @@ def create_app():
     rf_report = read(RF_REPORT)
     xgb_report = {k: read(XGB/f"xgb_{k}_metrics.json") for k in ["untuned","tuned"]}
     agg = pd.read_csv(AGG/"summary.csv").to_dict("records")
-    profiles = pd.read_csv(AGG/"refinement/profiles.csv").query("model == 'Tuned'").to_dict("records")
-    refined = pd.read_csv(AGG/"refinement/summary.csv").to_dict("records")
+    profiles = pd.read_csv(AGG/"profiles.csv").query("model == 'Tuned'").to_dict("records")
+    selected = next(row for row in agg if row["model"] == "Tuned")
+    moves = pd.read_csv(AGG/"refinement/assignments.csv").query("Cut != Refined")
+    example = moves.iloc[0].to_dict() if not moves.empty else None
     grid = pd.read_csv(AGG/"final_grid.csv").to_dict("records")
-    figures = {"tree": AGG/"dendrogram_pca.png", "stability": AGG/"comparison.png",
+    figures = {"selection": AGG/"selection.png", "tree": AGG/"dendrogram_pca.png", "stability": AGG/"comparison.png",
                "lr_roc": XGB/"logistic_roc.png", "lr_matrix": XGB/"logistic_confusion.png",
                "roc": XGB/"xgb_tuned_roc_curve.png", "matrix": XGB/"xgb_tuned_confusion_matrix.png"}
 
@@ -131,11 +136,12 @@ def create_app():
                                logistic=pd.read_csv(XGB/"logistic_regression_metrics.csv").to_dict("records"),
                                lr_meta=read(XGB/"logistic_experiment.json"),
                                xmeta=read(XGB/"xgb_tuning_meta.json"),
-                               agg=agg, grid=grid)
+                               agg=agg, grid=grid, selected=selected)
 
     @app.get("/segments")
     def segments():
-        return render_template("segments.html", profiles=profiles, names=SEGMENTS, refined=refined)
+        return render_template("segments.html", profiles=profiles, names=SEGMENTS, selected=selected,
+                               sample_count=sum(row["count"] for row in profiles), example=example)
 
     @app.get("/figure/<name>")
     def figure(name):

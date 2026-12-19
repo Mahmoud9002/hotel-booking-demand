@@ -8,15 +8,21 @@ import joblib
 import numpy as np
 import pandas as pd
 from scipy.spatial.distance import pdist, squareform
-from sklearn.cluster import AgglomerativeClustering
 from sklearn.metrics import (adjusted_rand_score, silhouette_score,
                              davies_bouldin_score, calinski_harabasz_score)
 from sklearn.model_selection import GroupShuffleSplit
 from threadpoolctl import threadpool_limits
 
-from .core import OUT, ART, load, folds, pipeline
+from .core import OUT, ART, GRID, Hierarchy, RefinedWard, load, folds, pipeline
 
-NAMES = ['Untuned','Tuned']
+NAMES = ["Untuned", "Ward 7", "Refined 7", "Before pass", "Tuned"]
+
+
+def configuration(name, selected):
+    # Fixed references never participate in the refined grid selection.
+    return {"Untuned": {}, "Ward 7": {"n_clusters": 7},
+            "Refined 7": {"n_clusters": 7, "refine": True},
+            "Before pass": dict(selected, refine=False), "Tuned": selected}[name]
 
 
 def settings():
@@ -24,10 +30,10 @@ def settings():
     for row in json.loads((OUT/'choices.json').read_text()):
         table = pd.read_csv(OUT/(row['stage']+'_grid.csv'))
         win = table.loc[table.selected].iloc[0]
-        assert len(table)==28 and table.selected.sum()==1
-        assert win.mean_silhouette==table.loc[table.balanced_folds==5,'mean_silhouette'].max()
+        assert table.n_clusters.tolist() == GRID['cluster__n_clusters'] and table.selected.sum()==1
+        assert win.mean_silhouette==table.mean_silhouette.max()
         assert win.linkage==row['linkage'] and win.n_clusters==row['n_clusters']
-        results[row['stage']] = {k:row[k] for k in ('n_clusters','linkage')}
+        results[row['stage']] = {k:row[k] for k in ('n_clusters','linkage','refine')}
     return results
 
 
@@ -45,17 +51,19 @@ def paired(data,groups,choices):
     for i,(a,b) in enumerate(folds(groups,3),1):
         np.testing.assert_array_equal(plan.index[plan.outer==i],b)
         for name in NAMES:
-            opts = {} if name=='Untuned' else choices[f'outer_{i}']
+            opts = configuration(name, choices[f'outer_{i}'])
             start = perf_counter()
             model = pipeline(data,opts).fit(data.iloc[a])
             seconds = perf_counter()-start
             tree = model['cluster']
             V = model[:-1].transform(data.iloc[b])
+            model.audit_projection(data.iloc[b], V)
             pred = tree.attach(V)
             train = metrics(tree.training_,tree.labels_)
             valid = metrics(V,pred)
             # Independent second view: is the same cut reproducible on a new tree?
-            new_tree = AgglomerativeClustering(**opts).fit_predict(V)
+            estimator = RefinedWard if opts.get("refine") else Hierarchy
+            new_tree = estimator(linkage=tree.linkage, n_clusters=tree.n_clusters).fit_predict(V)
             row = dict(model=name,fold=i,k=tree.n_clusters,linkage=tree.linkage,
                        training_n=len(a),validation_n=len(b),fit_seconds=seconds,
                        train=train['sil'],validation=valid['sil'],gap=train['sil']-valid['sil'],
@@ -100,7 +108,10 @@ def profiles(data,y,name):
     for j,g in table.groupby('group'):
         row = dict(model=name,group=j,count=len(g),share=len(g)/len(table),
                    lead_median=g.LeadTime.median(),nights_median=g.nights.median(),
-                   adults_median=g.Adults.median(),requests_median=g.TotalOfSpecialRequests.median())
+                   adults_median=g.Adults.median(),requests_median=g.TotalOfSpecialRequests.median(),
+                   with_children_or_babies=((g.Children.fillna(0)+g.Babies)>0).mean(),
+                   repeat_guest_share=g.IsRepeatedGuest.mean(),
+                   previous_kept_median=g.PreviousBookingsNotCanceled.median())
         for col in ['MarketSegment','DepositType','CustomerType','Meal','ReservedRoomType']:
             rates = g[col].value_counts(normalize=True)
             row[col] = rates.index[0]
@@ -117,14 +128,14 @@ def run():
     assignments = pd.DataFrame({'source_row':data.index})
     ART.mkdir(exist_ok=True,parents=True)
     for name in NAMES:
-        opts = {} if name=='Untuned' else choices['final']
+        opts = configuration(name, choices['final'])
         start = perf_counter()
         model = models[name] = pipeline(data,opts).fit(data)
         seconds = perf_counter()-start
         tree = model['cluster']
         y = tree.labels_
         assignments[name] = y
-        path = ART/(name.lower()+'.joblib')
+        path = ART/(name.lower().replace(' ', '_')+'.joblib')
         joblib.dump(model,path)
         recovered = joblib.load(path)
         np.testing.assert_array_equal(recovered['cluster'].labels_,y)
@@ -134,6 +145,7 @@ def run():
         part = details[details.model==name]
         stability_values = lambda kind: [r['ari'] for r in checks if r['model']==name and r['check']==kind]
         rows.append(dict(model=name,k=tree.n_clusters,linkage=tree.linkage,
+             refined=bool(opts.get('refine')), changed=int(np.sum(y!=getattr(tree,'cut_labels_',y))),
              train_sil=part.train.mean(),validation_sil=part.validation.mean(),
              validation_sd=part.validation.std(),mean_gap=part.gap.mean(),worst_gap=part.gap.max(),
              validation_dbi=part.dbi.mean(),fresh_sil=part.fresh_sil.mean(),
@@ -146,6 +158,9 @@ def run():
     assignments.to_csv(OUT/'assignments.csv',index=False)
     table = pd.DataFrame(rows)
     table.to_csv(OUT/'summary.csv',index=False)
+    from .refinement import export_comparison
+    export_comparison(models["Tuned"]["cluster"], assignments, details, table,
+                      pd.DataFrame(groups_table), pd.DataFrame(checks))
     print(table.round(5).to_string(index=False))
     return models
 

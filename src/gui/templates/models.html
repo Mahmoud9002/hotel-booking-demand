@@ -31,17 +31,23 @@
 <details><summary>Confusion matrix and ROC curve</summary><div class="split"><img loading="lazy" src="/figure/matrix" alt="Tuned XGBoost test confusion matrix"><img loading="lazy" src="/figure/roc" alt="Tuned XGBoost test ROC curve"></div></details>
 </section>
 <section class="paper block">
-<h2>Booking segments · Agglomerative</h2><p>Ward linkage with seven groups was selected on inner folds. Ward 2 scored higher on the original outer validation silhouette.</p>
-{% set a,b=agg %}{{table(['Outer results','Groups','Silhouette','Davies–Bouldin','Stability ARI'],[[a.model,a.k,a.validation_sil,a.validation_dbi,a.subsample_ari],[b.model,b.k,b.validation_sil,b.validation_dbi,b.subsample_ari]])}}
+<h2>Booking segments · Agglomerative</h2>
+<p>GridSearchCV selected Ward with {{selected.k}} groups and one reassignment. Each row uses the same three outer folds. Higher silhouette and stability are better. Lower Davies–Bouldin is better.</p>
+<div class="scroll"><table id="ward-results"><thead><tr><th>Ward model</th><th>Groups</th><th>Train silhouette</th><th>Validation silhouette</th><th>Gap</th><th>Davies–Bouldin</th><th>Stability ARI</th></tr></thead>
+{% set ward_labels = {'Untuned':'Baseline','Ward 7':'Previous','Refined 7':'Previous + pass','Before pass':'Before pass','Tuned':'Selected · refined'} %}
+<tbody>{% for r in agg %}<tr><td>{{ward_labels[r.model]}}</td><td>{{r.k}}</td>
+{% for score in [r.train_sil,r.validation_sil,r.mean_gap,r.validation_dbi,r.subsample_ari] %}<td>{{'%.4f'|format(score)}}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<p class="note">Gap is training minus validation silhouette. Stability measures agreement across overlapping subsamples.</p>
 <details><summary>GridSearchCV · {{grid|length}} settings, 5 folds</summary>
-<p>Highest mean silhouette among settings passing all five size checks. Every group must hold 1–90% of the training and validation rows.</p>
-<div class="scroll"><table><thead><tr><th>Linkage</th><th>Groups</th><th>Eligible folds</th><th>Mean silhouette</th></tr></thead>
-<tbody>{% for g in grid %}<tr><td>{{g.linkage.title()}} {{'· Selected' if g.selected}}</td><td>{{g.n_clusters}}</td><td>{{g.balanced_folds}} / 5</td><td>{{'%.5f'|format(g.mean_silhouette) if g.occupied_folds==5 else 'Missing group'}}</td></tr>{% endfor %}</tbody></table></div></details>
+<p>Each fit cuts the Ward tree and moves bookings once to the nearest group mean. The highest mean validation silhouette wins. Group sizes do not affect selection.</p>
+<img loading="lazy" src="/figure/selection" alt="Mean silhouette at each Ward cut with one reassignment">
+<div class="scroll"><table id="ward-grid"><thead><tr><th>Linkage</th><th>Groups</th><th>Mean silhouette</th><th>Standard deviation</th></tr></thead>
+<tbody>{% for g in grid %}<tr><td>{{g.linkage.title()}} {{'· Selected' if g.selected}}</td><td>{{g.n_clusters}}</td><td>{{'%.5f'|format(g.mean_silhouette)}}</td><td>{{'%.5f'|format(g.sd_silhouette)}}</td></tr>{% endfor %}</tbody></table></div></details>
 <details><summary>Gaussian mixture comparison</summary>
 <p>The GMM scores use a different sampling and evaluation protocol from Ward.</p>
 {% set g,h=mixtures %}{{table(['GMM','Components','Silhouette','Davies–Bouldin'],[
 ['Baseline',g.n_components,g.Silhouette,g.Davies_Bouldin],['Tuned',h.n_components,h.Silhouette,h.Davies_Bouldin]])}}</details>
-<a class="link more" href="/segments">Explore the seven segments</a></section>
+<a class="link more" href="/segments">Explore all {{selected.k}} segments</a></section>
 <section class="paper block">
 <h2>Cancellation · Logistic Regression</h2>
 <p>Five-fold cross-validation selected {{lr_meta.selected.replace('_', ' · ').title()}} for Logistic Regression. XGBoost scored higher and powers the live forecast.</p>

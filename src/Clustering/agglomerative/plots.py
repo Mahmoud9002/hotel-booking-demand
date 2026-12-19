@@ -8,14 +8,14 @@ from .core import ART,OUT
 
 INK = '#153550'
 MUTED = '#476175'
-COLORS = ['#00699d','#c4511d','#007864','#824490','#ad7a00','#5260ab','#bf3761','#607d16']
+COLORS = ['#00699d','#c4511d','#007864','#824490','#ad7a00','#5260ab','#bf3761','#607d16','#924387','#804923']
 
 
 def tree_matrix(tree):
     n = len(tree.labels_)
     counts = np.ones(2*n-1)
     group = np.full(2*n-1,-1,dtype=int)
-    group[:n] = tree.labels_
+    group[:n] = getattr(tree, 'cut_labels_', tree.labels_)
     for i,(a,b) in enumerate(tree.children_,n):
         counts[i] = counts[a]+counts[b]
         if group[a]==group[b]:
@@ -43,7 +43,7 @@ def draw():
         k = tree.n_clusters
         Z,group = tree_matrix(tree)
         height = (Z[-k,2]+Z[1-k,2])/2
-        assert adjusted_rand_score(cut_tree(Z,height=height).ravel(),y)==1
+        assert adjusted_rand_score(cut_tree(Z,height=height).ravel(),getattr(tree,'cut_labels_',y))==1
         cuts.append(dict(model=name,k=k,height=height))
         def color(node):
             return COLORS[group[node]] if group[node]>=0 else INK
@@ -61,7 +61,7 @@ def draw():
             block = X[y==j]
             b.scatter(*block[:,:2].T,s=8,color=COLORS[j],alpha=.45,linewidths=0,
                       label=f'{j}  ({len(block):,})')
-        b.set_title('PCA view   /   group ID and size',loc='left',weight='bold',pad=10)
+        b.set_title('PCA after one reassignment' if name=='Tuned' else 'PCA of the tree cut',loc='left',weight='bold',pad=10)
         b.legend(loc='best',ncol=2 if k>3 else 1,fontsize=8.7,markerscale=2,framealpha=.94)
         b.set_xlabel(f'PC1  ({ratio[0]:.1%})')
         b.set_ylabel(f'PC2  ({ratio[1]:.1%})')
@@ -71,11 +71,29 @@ def draw():
             ax.tick_params(length=0,pad=6)
     fig.text(.066,.893,f'{len(y):,} bookings   •   10 components used for clustering   •   '
              f'The two visible axes capture {ratio[:2].sum():.1%} of the standardized variation',color=MUTED,fontsize=12)
-    fig.text(.066,.036,'The dashed line cuts the tree into groups. Colors identify groups within each row. '
-             'The same ID can refer to different bookings in each model.',color=MUTED)
+    fig.text(.066,.036,'Left: original tree cuts. Right: final labels. '
+             'The tuned PCA view includes the reassignment step. Group IDs are local to each fit.',color=MUTED)
     fig.savefig(OUT/'dendrogram_pca.png',dpi=155)
     plt.close(fig)
     pd.DataFrame(cuts).to_csv(OUT/'cuts.csv',index=False)
+
+    grid = pd.read_csv(OUT/'final_grid.csv')
+    winner = grid.loc[grid.selected].iloc[0]
+    fig, ax = plt.subplots(figsize=(10, 3.7))
+    fig.subplots_adjust(left=.10, bottom=.19, top=.82, right=.96)
+    ax.plot(grid.n_clusters, grid.mean_silhouette, color=COLORS[2], marker='o', lw=2)
+    ax.fill_between(grid.n_clusters, grid.mean_silhouette-grid.sd_silhouette,
+                    grid.mean_silhouette+grid.sd_silhouette, color=COLORS[2], alpha=.1)
+    ax.scatter(winner.n_clusters, winner.mean_silhouette, s=95, color=COLORS[1], zorder=4)
+    ax.annotate(f"k = {winner.n_clusters}    {winner.mean_silhouette:.4f}",
+                (winner.n_clusters, winner.mean_silhouette), xytext=(0, 11),
+                textcoords="offset points", ha="center", weight="bold", color=COLORS[1])
+    ax.margins(y=.18)
+    ax.set(xticks=grid.n_clusters, xlabel="Number of clusters", ylabel="Validation silhouette")
+    ax.set_title("Ward after one reassignment   /   Five-fold mean and standard deviation", loc="left", weight="bold")
+    ax.grid(axis="y", alpha=.22)
+    fig.savefig(OUT/"selection.png", dpi=150)
+    plt.close(fig)
 
     # Fold-level scores and label agreement show variation hidden by averages.
     scores = pd.read_csv(OUT/'outer_scores.csv')
