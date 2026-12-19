@@ -1,53 +1,99 @@
-from PreProcessing import *
+import json
+import sys
+from pathlib import Path
+
+import joblib
 import pandas as pd
 from sklearn.cluster import KMeans
-from sklearn.metrics import silhouette_score, davies_bouldin_score
-import matplotlib.pyplot as plt
+from sklearn.decomposition import PCA
+from sklearn.metrics import (
+    calinski_harabasz_score,
+    davies_bouldin_score,
+    silhouette_score,
+)
+from sklearn.preprocessing import StandardScaler
 
-df = pd.read_csv("../data/H2.csv")
+SRC_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = SRC_DIR.parent
+sys.path.insert(0, str(SRC_DIR))
 
-column_drop = ['IsCanceled', 'Hotel', 'ReservationStatus', 'ReservationStatusDate', 'Agent', 'Country', 'Company', 'ADR',
-               'AssignedRoomType', 'ArrivalDateYear']
-features = df.drop(columns=column_drop, errors="ignore")
+from PreProcessing import make_preprocessor
 
+DROP_COLUMNS = [
+    "IsCanceled", "Hotel", "ReservationStatus", "ReservationStatusDate",
+    "Agent", "Country", "Company", "ADR", "AssignedRoomType", "ArrivalDateYear",
+]
+
+df = pd.read_csv(PROJECT_DIR / "data" / "H2.csv")
+for col in df.select_dtypes(include=["object", "string"]).columns:
+    df[col] = df[col].str.strip()
+
+features = df.drop(columns=DROP_COLUMNS, errors="ignore")
 numerical_columns = features.select_dtypes(include="number").columns.tolist()
 categorical_columns = features.select_dtypes(exclude="number").columns.tolist()
 
 preprocessor = make_preprocessor(numerical_columns, categorical_columns)
-new_features = preprocessor.fit_transform(features)
+X = preprocessor.fit_transform(features)
+if hasattr(X, "toarray"):
+    X = X.toarray()
 
-bestSilhouetteScore = 0
-bestSilhouetteK = 0
-k_values = []
-silhouette_scores = []
-sample_features = new_features[:10000]
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
 
-for k in range(2, 11):
-    kmeans = KMeans(n_clusters=k, random_state=0)
-    clusters = kmeans.fit_predict(sample_features)
-    silhouette = silhouette_score(sample_features, clusters)
-    k_values.append(k)
-    silhouette_scores.append(silhouette)
-    if silhouette > bestSilhouetteScore:
-        bestSilhouetteScore = silhouette
-        bestSilhouetteK = k
+pca = PCA(n_components=10, random_state=42)
+X_pca = pca.fit_transform(X_scaled)
+pca_variance = float(pca.explained_variance_ratio_.sum())
+print(f"PCA Variance Explained (10 components): {pca_variance:.4f}")
 
+kmeans = KMeans(n_clusters=4, random_state=42)
+labels = kmeans.fit_predict(X_pca)
 
-final_kmeans = KMeans(n_clusters=bestSilhouetteK, random_state=42)
-final_clusters = final_kmeans.fit_predict(new_features)
-dbs = davies_bouldin_score(new_features, final_clusters)
-print("Best Silhouette score: ", bestSilhouetteScore)
-print("Best Silhouette K: ", bestSilhouetteK)
-print("Best davies bouldin score: ", dbs)
+metrics = {
+    "Model": "K-Means (Untuned + PCA)",
+    "n_clusters": 4,
+    "init": "k-means++",
+    "n_init": "auto",
+    "max_iter": 300,
+    "PCA_Variance_Explained": round(pca_variance, 4),
+    "Inertia": round(float(kmeans.inertia_), 2),
+    "Silhouette": round(float(silhouette_score(X_pca, labels, sample_size=10000, random_state=42)), 4),
+    "Davies_Bouldin": round(float(davies_bouldin_score(X_pca, labels)), 4),
+    "Calinski_Harabasz": round(float(calinski_harabasz_score(X_pca, labels)), 2),
+}
 
-plt.figure(figsize=(8, 5))
-plt.plot(k_values, silhouette_scores, marker='o', linestyle='-', color='b')
-plt.axvline(x=bestSilhouetteK, color='r', linestyle='--', label=f'Best K = {bestSilhouetteK}')
-plt.title('Silhouette Score vs Number of Clusters (K)')
-plt.xlabel('Number of Clusters (k)')
-plt.ylabel('Silhouette Score')
-plt.xticks(k_values)
-plt.legend()
-plt.grid(True, alpha=0.3)
-plt.savefig("../outputs/silhouette_scores_plot.png", dpi=150)
-plt.close() # Close the plot to free memory
+for key, val in metrics.items():
+    print(f"{key}: {val}")
+
+df["Cluster"] = labels
+profile_cols = [
+    "ADR", "LeadTime", "StaysInWeekNights", "StaysInWeekendNights",
+    "Adults", "TotalOfSpecialRequests", "IsCanceled",
+]
+profiles = df.groupby("Cluster")[profile_cols].mean().round(2)
+profiles.insert(0, "BookingCount", df["Cluster"].value_counts().sort_index())
+
+artifact_dir = PROJECT_DIR / "artifacts"
+artifact_dir.mkdir(parents=True, exist_ok=True)
+joblib.dump(
+    {
+        "preprocessor": preprocessor,
+        "scaler": scaler,
+        "pca": pca,
+        "model": kmeans,
+        "n_clusters": 4,
+        "init": "k-means++",
+        "n_init": "auto",
+        "metrics": metrics,
+    },
+    artifact_dir / "kmeans_untuned_pipeline.joblib",
+)
+
+output_dir = PROJECT_DIR / "outputs" / "clustering"
+output_dir.mkdir(parents=True, exist_ok=True)
+(output_dir / "kmeans_untuned_metrics.json").write_text(
+    json.dumps(metrics, indent=2), encoding="utf-8"
+)
+profiles.to_csv(output_dir / "kmeans_untuned_profiles.csv")
+
+print("\nCluster Profiles:")
+print(profiles)

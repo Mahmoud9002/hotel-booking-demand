@@ -1,0 +1,3 @@
+Model,n_clusters,init,n_init,max_iter,PCA_Variance_Explained,Inertia,Silhouette,Davies_Bouldin,Calinski_Harabasz
+K-Means (Untuned + PCA),4,k-means++,auto,300,0.3961,1277236.41,0.2301,1.7441,11936.93
+K-Means (Tuned + PCA),9,k-means++,10,500,0.3961,623669.51,0.3274,0.9736,19557.11

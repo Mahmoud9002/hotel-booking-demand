@@ -1,0 +1,12 @@
+{
+  "Model": "K-Means (Untuned + PCA)",
+  "n_clusters": 4,
+  "init": "k-means++",
+  "n_init": "auto",
+  "max_iter": 300,
+  "PCA_Variance_Explained": 0.3961,
+  "Inertia": 1277236.41,
+  "Silhouette": 0.2301,
+  "Davies_Bouldin": 1.7441,
+  "Calinski_Harabasz": 11936.93
+}
