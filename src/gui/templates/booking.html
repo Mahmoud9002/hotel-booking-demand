@@ -11,12 +11,34 @@
 {% endif %}</label>
 {% endmacro %}
 {% block body %}
-<div class="heading"><div><h1>Booking forecast</h1><p>Estimate the nightly rate and cancellation risk for a City Hotel stay.</p></div>
+<div class="heading"><div><h1>Booking forecast</h1><p>Estimate the nightly rate, cancellation risk and booking segment.</p></div>
 <label class="sample">Start from a booking
 <select id="sample">{% for i,name in samples.items() %}<option value="{{i}}" {{'selected' if idx==i}}>{{name}} · #{{i}}</option>{% endfor %}</select></label></div>
 <div class="forecast">
 <form id="booking" class="paper" action="/predict" method="post">
-<div class="line"><h2>Stay details</h2><button type="reset" class="link">Reset</button></div>
+{% if ready %}
+<div class="line"><h2>Live models</h2><button type="button" class="link" id="show-all" disabled>Compare all models →</button></div>
+<div class="fields choices">
+{% for task, names in tasks.items() %}
+<div class="choice" data-task="{{task}}">
+<label>{{task.title()}}
+<select id="{{task}}" class="model">
+{% for key,name in names.items() %}
+<option value="{{key}}" {{'disabled' if key ~ '_tuned' not in available and key ~ '_baseline' not in available}}>{{name}}</option>
+{% endfor %}
+</select></label>
+<div class="variants" role="group" aria-label="{{task.title()}} version">
+{% for v in ['baseline','tuned'] %}<button type="button" data-version="{{v}}" aria-pressed="{{'true' if v=='tuned' else 'false'}}">{{v.title()}}</button>{% endfor %}
+</div>
+</div>
+{% endfor %}
+</div>
+{% if available|length < 18 %}
+<p class="note">Only {{available|length}} of 18 versions are installed. Run the missing training tasks and restart to enable all comparisons. <a href="/models">See reports</a></p>
+{% endif %}
+<hr>
+{% endif %}
+<div class="line"><h2>Stay details</h2><button type="reset" class="link">Reset booking</button></div>
 <div class="fields">
 {{field('arrival','Arrival date')}}{{field('LeadTime','Booked ahead','days')}}{{field('ReservedRoomType','Room type')}}
 {{field('StaysInWeekNights','Week nights')}}{{field('StaysInWeekendNights','Weekend nights')}}{{field('Meal','Meal plan')}}
@@ -33,7 +55,13 @@
 {{field('Agent','Agent')}}{{field('Company','Company')}}{{field('IsRepeatedGuest','Repeat guest')}}
 {{field('PreviousCancellations','Past cancellations')}}{{field('PreviousBookingsNotCanceled','Past kept bookings')}}
 {{field('RequiredCarParkingSpaces','Parking spaces')}}{{field('TotalOfSpecialRequests','Special requests')}}
-</div></details>
+</div>
+<h3 class="history">Segmentation details</h3>
+<div class="fields">
+{{field('CustomerType','Customer type')}}{{field('BookingChanges','Booking changes')}}{{field('DaysInWaitingList','Days on waiting list')}}
+</div>
+<p class="note">Only the segment models use these three fields. Use zero changes and waiting days for a new reservation.</p>
+</details>
 <button class="primary" type="submit" {{'disabled' if not ready}}>Run forecast <span aria-hidden="true">→</span></button>
 <div role="alert" id="error"></div>
 </form>
@@ -44,21 +72,41 @@
 <div class="line"><h2>Stay estimate</h2><span id="nights"></span></div>
 {% if ready %}
 <div id="figures" hidden>
-<div class="metric">Average daily rate</div>
+<div class="metric">Average daily rate <span id="rate-model"></span></div>
 <strong id="rate"></strong><span class="per"> / night</span>
 <p id="total"></p>
 <div class="tear"></div>
-<div class="metric">Cancellation risk</div>
+<div class="metric">Cancellation risk <span id="risk-model"></span></div>
 <div class="line"><strong id="risk"></strong><span id="decision"></span></div>
 <div class="gauge"><div id="fill"></div></div>
 <div class="scale"><span>0%</span><span>50% cutoff</span><span>100%</span></div>
+<div id="segment-result" hidden>
+<div class="tear"></div>
+<div class="metric">Segment match <span id="group-model"></span></div>
+<div id="cluster"></div><p id="interpretation"></p>
+</div>
 </div>
 <p id="state">Loading forecast…</p>
 {% else %}<p>The saved files are missing or outdated. Run <code>python -m src.gui refresh</code> from the project root, then restart the app.</p>{% endif %}
 </div>
 </section>
-<div class="source"><a href="/models">Random Forest &amp; XGBoost</a><span>H2 · #{{idx}}</span></div>
+<div class="source"><a href="/models">Model scores &amp; tuning</a><span>Based on H2 · #{{idx}}</span></div>
 {% if ready %}<button type="button" class="secondary" id="pin" disabled>Save for comparison</button>
 <div id="compare" class="paper" hidden></div>{% endif %}
 </aside></div>
+{% if ready %}
+<dialog id="all-results" class="paper" aria-labelledby="comparison-title">
+<div class="line"><h2 id="comparison-title">Same booking, all models</h2><button type="button" class="link" id="close-all">Close ×</button></div>
+<p class="note" id="comparison-input"></p>
+{% for task,names in tasks.items() %}
+<table class="live-table">
+<thead><tr><th>{{task.title()}}</th><th>Baseline</th><th>Tuned</th></tr></thead>
+<tbody>{% for key,name in names.items() %}
+<tr><td>{{name}}</td>{% for v in ['baseline','tuned'] %}<td data-output="{{key}}_{{v}}"></td>{% endfor %}</tr>
+{% endfor %}</tbody></table>
+{% endfor %}
+<p class="note">Rates are per night. Cancellation scores use a 50% cutoff. Group IDs are specific to each fit. The Ward match uses the smallest increase in within-group squared error for a new booking.</p>
+<p class="note">Segment descriptions summarize historical members. An individual booking can have different attributes. <a href="/segments">Explore Ward groups</a></p>
+</dialog>
+{% endif %}
 {% endblock %}

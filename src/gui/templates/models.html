@@ -12,7 +12,7 @@
 <div class="heading"><div><h1>Model comparison</h1><p>Team evaluation reports and tuning results. Compare variants within each task.</p></div></div>
 <section class="paper block">
 <h2>Nightly rate · Random Forest</h2>
-<p>The forecast uses the Random Forest chosen by three-fold training RMSE. All rows use the same 20 pre-quote fields and the same held-out bookings. Tuning reduced the cross-validation error. On the test bookings the baseline had slightly lower RMSE.</p>
+<p>Forecast defaults to the Random Forest chosen by three-fold training RMSE. All rows use the same 20 pre-quote fields and the same held-out bookings. Tuning reduced the cross-validation error. On the test bookings the baseline had slightly lower RMSE.</p>
 <div class="scroll"><table><thead><tr><th>Model</th><th>Variant</th><th>CV RMSE</th><th>Test MAE</th><th>Test RMSE</th><th>Test R²</th><th>Fit (s)</th></tr></thead>
 <tbody>{% for label,report in [('Linear',linear),('Decision Tree',tree),('Random Forest',rf)] %}
 {% for variant in ['baseline','tuned'] %}{% set r=report[variant] %}
@@ -26,7 +26,7 @@
 </section>
 <section class="paper block">
 <h2>Cancellation · XGBoost</h2>
-<p>The forecast uses the tuned classifier with a 50% cutoff. Higher ROC-AUC was the selection criterion.</p>
+<p>Forecast defaults to tuned XGBoost with a 50% cutoff. Higher ROC-AUC was the selection criterion.</p>
 {{table(['Test results','Accuracy','Precision','Recall','F1','ROC-AUC','Avg. precision'],[['Baseline',xgb.untuned.accuracy,xgb.untuned.precision,xgb.untuned.recall,xgb.untuned.f1,xgb.untuned.roc_auc,xgb.untuned.pr_auc],['Tuned',xgb.tuned.accuracy,xgb.tuned.precision,xgb.tuned.recall,xgb.tuned.f1,xgb.tuned.roc_auc,xgb.tuned.pr_auc]])}}
 <details><summary>Optuna · {{xmeta.n_trials}} trials, 5 folds</summary><p>Cross-validation ROC-AUC improved from {{'%.4f'|format(xmeta.untuned_cv_roc_auc_mean)}} to {{'%.4f'|format(xmeta.best_cv_roc_auc)}}.</p>{{params(xmeta.best_params)}}</details>
 <details><summary>Confusion matrix and ROC curve</summary><div class="split"><img loading="lazy" src="/figure/matrix" alt="Tuned XGBoost test confusion matrix"><img loading="lazy" src="/figure/roc" alt="Tuned XGBoost test ROC curve"></div></details>
@@ -47,7 +47,7 @@
 <a class="link more" href="/segments">Explore all {{selected.k}} segments</a></section>
 <section class="paper block">
 <h2>Cancellation · Logistic Regression</h2>
-<p>Five-fold cross-validation selected {{lr_meta.selected.replace('_', ' · ').title()}} for Logistic Regression. XGBoost scored higher and powers the live forecast.</p>
+<p>Five-fold cross-validation selected {{lr_meta.selected.replace('_', ' · ').title()}} for Logistic Regression. XGBoost scored higher and is the default. Select Logistic Regression in Forecast to test either original-feature variant.</p>
 <div class="scroll"><table>
 <thead><tr><th>Features</th><th>Variant</th><th>CV AUC</th><th>Validation AUC</th><th>Test AUC</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th></tr></thead>
 <tbody>{% for r in logistic %}<tr><td>{{r.view}}</td><td>{{r.variant}} {{'· Selected' if r.selected}}</td>

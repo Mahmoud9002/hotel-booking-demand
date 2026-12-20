@@ -1,6 +1,6 @@
 # City Hotel booking forecasts
 
-This Flask GUI runs on the local machine. The Forecast page calculates both a nightly ADR estimate and the probability that a booking will be canceled. The three other pages expose H2 data analysis, model comparisons, tuning, and agglomerative clustering results. It reads the existing team reports and uses saved pipelines at inference time.
+This Flask GUI runs on the local machine. Forecast shows nightly ADR, cancellation risk and the closest historical booking segment. Change each of the three models independently or choose **Compare all models** for baseline and tuned results on one booking. The three other pages expose H2 data analysis, model comparisons, tuning, and agglomerative clustering results. It reads the existing team reports and uses saved pipelines at inference time.
 
 ## Setup
 
@@ -17,7 +17,23 @@ python -m src.gui
 
 Open [City Hotel](http://127.0.0.1:5082). Keep the Terminal window open during the demo. Press Control-C to stop. For a different port use `python -m src.gui --port 5090`. After setup, Mac users can double-click **City Hotel.command** in the project root. The launcher checks .venv, then ../venv, then Python on PATH. On macOS the module looks for the OpenMP runtime bundled with scikit-learn. If XGBoost reports a missing libomp.dylib, install libomp with Homebrew.
 
-The prepare command fits missing pipelines. Use `python -m src.main refresh` to replace both fitted models after a version change. It reuses the committed best settings and the team's training split definitions, without running a new hyperparameter search. Preparation preserves existing artifacts and checks their settings. Use only trusted local artifacts. Trained files remain under artifacts and must stay out of the submission ZIP. After replacing an artifact, restart the local server. The GUI does not retrain on page loads or edits.
+The prepare command only sets up tuned Random Forest and XGBoost. For a new checkout, train the other versions once before launching the server. Run the following commands only for the tasks with missing files. Each training task replaces its local outputs. Skip training on a machine that already has all 18 versions.
+
+```bash
+python -m src.main regression
+python -m src.main classification
+python -m src.main clustering
+```
+
+Forecast marks missing versions unavailable. Restart after training. When all versions are present, **Compare all models** has nine rows with two predictions per row. Use `python -m src.main refresh` to replace both fitted models after a version change. It reuses the committed best settings and the team's training split definitions, without running a new hyperparameter search. Preparation preserves existing artifacts and checks their settings. Use only trusted local artifacts. Trained files remain under artifacts and must stay out of the submission ZIP. After replacing an artifact, restart the local server. The GUI does not retrain on page loads or edits.
+
+## Compare the same booking
+
+- Open **Forecast** and select Linear Regression, Decision Tree or Random Forest for the nightly rate. Select Logistic Regression, Decision Tree or XGBoost for cancellation. Choose Agglomerative, K-Means or GMM for segmentation.
+- Toggle **Baseline** and **Tuned** independently. The app runs the installed versions on each booking edit and reuses those results when changing the selection. **Compare all models** highlights the three displayed predictions. **Save for comparison** keeps an earlier estimate while you edit the form.
+- For a quick test, select booking **24421** and Logistic Regression. The baseline score is about 48.79% and the tuned score about 57.38%. Both use the 50% cutoff. Select **865** and tuned Agglomerative for group 6, families with children.
+- **More booking details** includes customer type, booking changes and waiting days for historical segmentation only. Enter only values known at the point of interest. The classifier uses the quoted ADR. These extra segmentation inputs never enter the supervised estimators.
+- K-Means and GMM use their own saved transforms and prediction methods. Ward uses the validation rule in `core.py` to match a new booking to the fixed groups by minimum increase in squared error. A new match may differ from a stored tree membership. Group IDs are local to each fitted model. The short descriptions summarize typical members from the matching profiles.
 
 ## Live discussion
 
@@ -32,7 +48,7 @@ The prepare command fits missing pipelines. Use `python -m src.main refresh` to 
 
 - The classification models share 24 booking fields and a stratified 70/15/15 split. The Decision Tree table reads all three variants from `outputs/classification/decision_tree_metrics.csv`. Its PCA retains 45 components. The selected XGBoost pipeline uses the quoted rate and the team’s Optuna settings.
 - All three ADR regressors use the same 20 pre-quote inputs and an 80/20 split. The Random Forest selected by three-fold CV is stored in `artifacts/regression/regression_tuned.joblib`. The baseline had slightly lower test error. The interface reports both scores.
-- The tuned classifier loads from `artifacts/xgb_tuned_pipeline.joblib`. Its threshold is 0.50. The GUI preserves H2 category padding and calculates the study week from the arrival date. Unknown or stale settings require a rebuild and restart.
+- The default classifier loads from `artifacts/xgb_tuned_pipeline.joblib`. Its threshold is 0.50. The GUI preserves H2 category padding and calculates the study week from the arrival date. Unknown or stale settings require a rebuild and restart.
 - Models also shows the K-Means and GMM results and plots from `outputs/clustering`. Their group labels are local to each fit. Open Dataset to inspect skew and outlier counts for the full dataset.
 - The interface accepts the trained H2 input ranges, with explicit week and weekend night counts. It checks the form values, but cannot verify that every combination is realistic. Unavailable artifacts produce setup instructions instead of simulated predictions.
 - The checks in `python -m src.gui check` cover all views, invalid inputs, missing pipelines, study dates, and predictions compared directly with the original rows for seven examples. The app is intended for a local classroom demonstration.

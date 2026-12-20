@@ -1,21 +1,21 @@
 """Local, read-only web interface for H2 results and booking predictions."""
 import calendar
 from datetime import date
-import math
 
 import joblib
 import pandas as pd
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
+from .live import TASKS, load_models, predict_booking
 from .models import DATA, OUT, XGB, RF_REPORT, ADR_PATH, CANCEL_PATH, check_settings, read
 
 AGG = OUT / "agglomerative"
 CATEGORIES = ["Meal", "Country", "MarketSegment", "DistributionChannel", "ReservedRoomType",
-              "DepositType", "Agent", "Company"]
+              "DepositType", "Agent", "Company", "CustomerType"]
 LIMITS = dict(LeadTime=629, StaysInWeekendNights=16, StaysInWeekNights=41, Adults=4,
               Children=3, Babies=10, IsRepeatedGuest=1, PreviousCancellations=21,
               PreviousBookingsNotCanceled=72, RequiredCarParkingSpaces=3,
-              TotalOfSpecialRequests=5, ADR=5400)
+              TotalOfSpecialRequests=5, ADR=5400, BookingChanges=21, DaysInWaitingList=391)
 SEGMENTS = [
     "Online stays · room A", "Advance, non-refundable", "Agency party bookings",
     "Direct bookings", "Short corporate stays", "Online self-catering",
@@ -46,16 +46,6 @@ def fields(values, categories):
     return row
 
 
-def predict(row, forest, classifier):
-    # Both current team pipelines expect the original CSV values and padding.
-    rate = float(forest.predict(pd.DataFrame([row])[forest.feature_names_in_])[0])
-    x = pd.DataFrame([row])[classifier.feature_names_in_]
-    risk = float(classifier.predict_proba(x)[0, 1])
-    if not math.isfinite(rate) or not 0 <= risk <= 1:
-        raise ValueError("The model returned an invalid result.")
-    return dict(rate=round(rate, 2), risk=risk, canceled=risk >= .5)
-
-
 def create_app():
     app = Flask(__name__)
     app.config.update(MAX_CONTENT_LENGTH=16384, TRUSTED_HOSTS=["localhost", "127.0.0.1"])
@@ -63,6 +53,7 @@ def create_app():
     if ready:
         forest, classifier = joblib.load(ADR_PATH), joblib.load(CANCEL_PATH)
         ready = check_settings(forest, classifier)
+    models_by_key, descriptions = load_models(forest, classifier, SEGMENTS) if ready else ({}, {})
     df = pd.read_csv(DATA)
     categories = {k: {v.strip(): v for v in df[k].dropna().unique()} for k in CATEGORIES}
     categories["Country"]["Unknown"] = float("nan")
@@ -96,7 +87,8 @@ def create_app():
 
     @app.get("/")
     def booking():
-        samples = {44747:"Online stay", 865:"Family stay", 23969:"Advance booking", 57682:"Party booking"}
+        samples = {44747:"Online stay", 865:"Family stay", 23969:"Advance booking", 57682:"Party booking",
+                   33624:"Direct booking", 24421:"Three adults", 55079:"Long stay"}
         try:
             idx = int(request.args.get("row",44747))
             if not 0 <= idx < len(df):
@@ -112,17 +104,21 @@ def create_app():
         defaults["arrival"] = dt.iloc[idx].date().isoformat()
         samples.setdefault(idx,"Custom sample")
         return render_template("booking.html", options=options, defaults=defaults,
-                               limits=LIMITS, samples=samples, idx=idx)
+                               limits=LIMITS, samples=samples, idx=idx, tasks=TASKS,
+                               available=list(models_by_key))
 
     @app.post("/predict")
     def forecast():
         if not ready:
             return jsonify(error="Run python -m src.gui refresh, then restart the app."),503
         try:
-            row = fields(request.form, categories)
+            # Older clients sent only the two supervised tasks' inputs.
+            values = {"BookingChanges": "0", "DaysInWaitingList": "0", "CustomerType": "Transient",
+                      **request.form.to_dict()}
+            row = fields(values, categories)
+            return jsonify(predict_booking(row, models_by_key, descriptions))
         except (ValueError, KeyError, TypeError, OverflowError) as exc:
             return jsonify(error=str(exc) if isinstance(exc, ValueError) else "Check the booking fields."),400
-        return jsonify(predict(row, forest, classifier))
 
     @app.get("/data")
     def explore():

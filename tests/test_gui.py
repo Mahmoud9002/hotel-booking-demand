@@ -94,6 +94,7 @@ class TestHotel(unittest.TestCase):
     def test_invalid(self):
         for change in [dict(LeadTime=-1),dict(Adults=0),dict(Country='???'),
                        dict(ADR='NaN'),dict(Children=1.3),dict(arrival='2017-02-30'),
+                       dict(BookingChanges=-1),dict(DaysInWaitingList=392),dict(CustomerType='invalid'),
                        dict(StaysInWeekNights=0,StaysInWeekendNights=0)]:
             response = self.client.post("/predict",data={**self.sample(44747),**change})
             self.assertEqual(response.status_code,400)
@@ -118,3 +119,82 @@ class TestHotel(unittest.TestCase):
         changed = self.client.post("/predict",data=dict(self.sample(44747), ADR=460)).get_json()
         self.assertEqual(actual[0]["rate"],changed["rate"])
         self.assertNotEqual(actual[0]["risk"],changed["risk"])
+
+    def test_all_live_versions(self):
+        """Compare form results to direct file inference on the original rows."""
+        from src.gui.models import ART
+        from src.regression.booking import FEATURES as quote
+        from src.Classification.booking import FEATURES as confirm
+
+        if not (ART / "agglomerative/tuned.joblib").is_file():
+            self.skipTest("Train all three tasks to test the full set of live predictions")
+        ids = [44747, 865, 23969, 57682, 33624, 24421, 55079]
+        raw = self.raw.loc[ids].copy()
+        results = []
+        for i in ids:
+            response = self.client.post("/predict", data=self.sample(i))
+            self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+            results.append(response.get_json()["results"])
+            self.assertEqual(len(results[-1]), 18)
+
+        clean = raw.copy()
+        for col in clean.select_dtypes(exclude="number"):
+            clean[col] = clean[col].str.strip()
+        for variant, stage in [("baseline", "untuned"), ("tuned", "tuned")]:
+            for key, stem in [("linear","linear_regression"), ("tree_rate","decision_tree"),
+                              ("forest","regression")]:
+                direct = joblib.load(ART / "regression" / f"{stem}_{variant}.joblib")
+                values = [r[f"{key}_{variant}"]["rate"] for r in results]
+                np.testing.assert_allclose(values, direct.predict(raw[quote]), atol=.00501)
+            for key, name in [("logistic", f"classification/original_{variant}"),
+                              ("tree_risk", f"classification/decision_tree_{variant}"),
+                              ("xgb", f"xgb_{stage}_pipeline")]:
+                direct = joblib.load(ART / (name + ".joblib"))
+                scores = direct.predict_proba(raw[confirm])[:,1]
+                items = [r[f"{key}_{variant}"] for r in results]
+                np.testing.assert_allclose([x["risk"] for x in items], scores, atol=1e-6)
+                np.testing.assert_array_equal([x["canceled"] for x in items], scores >= .5)
+
+            for key in ["kmeans", "gmm", "ward"]:
+                if key == "ward":
+                    pipe = joblib.load(ART / "agglomerative" / f"{stage}.joblib")
+                    coords = pipe[:-1].transform(clean[pipe.feature_names_in_])
+                    tree = pipe["cluster"]
+                    # Verify the Ward cost independently of the project's attach helper.
+                    costs = []
+                    for j in range(tree.n_clusters):
+                        members = tree.training_[tree.labels_ == j]
+                        squared = np.sum((coords - members.mean(axis=0))**2, axis=1)
+                        costs.append(squared * len(members)/(len(members)+1))
+                    expected = np.argmin(costs, axis=0)
+                    count = tree.n_clusters
+                else:
+                    bundle = joblib.load(ART / f"{key}_{stage}_pipeline.joblib")
+                    prep = bundle["preprocessor"]
+                    x = prep.transform(clean[prep.feature_names_in_])
+                    if hasattr(x, "toarray"):
+                        x = x.toarray()
+                    z = bundle["pca"].transform(bundle["scaler"].transform(x))
+                    expected = bundle["model"].predict(z)
+                    count = bundle["n_clusters" if key == "kmeans" else "n_components"]
+                items = [r[f"{key}_{variant}"] for r in results]
+                np.testing.assert_array_equal([x["group"] for x in items], expected)
+                self.assertTrue(all(x["count"] == count and x["description"] for x in items))
+        self.assertEqual(results[1]["ward_tuned"]["description"], "Families with children")
+        self.assertEqual(results[3]["ward_tuned"]["group"], 8)
+        self.assertEqual(results[4]["ward_tuned"]["group"], 3)
+        self.assertFalse(results[5]["logistic_baseline"]["canceled"])
+        self.assertTrue(results[5]["logistic_tuned"]["canceled"])
+
+    def test_clustering_history_does_not_leak(self):
+        def run(**changes):
+            return self.client.post("/predict",data=dict(self.sample(44747), **changes)).get_json()["results"]
+
+        original = run()
+        amended = run(CustomerType="Group", BookingChanges=3, DaysInWaitingList=14)
+        quote = run(ADR=460)
+        for key, item in original.items():
+            if "group" not in item:
+                self.assertEqual(item, amended[key], key)
+            if "risk" not in item:
+                self.assertEqual(item, quote[key], key)
